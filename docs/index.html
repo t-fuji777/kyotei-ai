@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B1B2B">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- ステータスバーは default。black-translucent(ステータスバーの下までページを描く)は iOS 26.1 以降で
+     画面上部に OS のぼかし(白いモヤ)が重なり、CSS では消せない(筋ログで同じ現象を確認済み)。default では
+     ページはステータスバーの下から始まり(env(safe-area-inset-top) は 0)、ステータスバーは theme-color =
+     ヘッダーと同じ色になる。2026-12-02 に変更。 -->
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>アリテイ | 競艇AI予測</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
