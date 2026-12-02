@@ -1,4 +1,4 @@
-const CACHE = "kyotei-ai-v174";
+const CACHE = "kyotei-ai-v175";
 
 self.addEventListener("install", e => {
   e.waitUntil(

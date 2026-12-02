@@ -66,9 +66,11 @@ nav button.on{color:var(--accent)}
 nav button svg{display:block;margin:0 auto 2px;width:20px;height:20px;
   stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 /* ホーム画面起動(standalone)ではバー下端=実画面最下部(実測確認済み)。
-   env(safe-area-inset-bottom)分の余白はホームバー安全圏だが、マスターの意向で
-   限界まで詰める(固定6px)。ボタンはホームバー(白い横棒)とわずかに重なり得る。 */
-@media (display-mode: standalone){nav{padding-bottom:6px}}
+   下の余白は 53px。経緯: 2026-08 にマスターの意向で 6px(限界まで詰める)にしたが、iOS 27 +
+   black-translucent の間は画面が約47pt 上にずれて見え、ナビの下に余白がある見た目になっていた。
+   2026-12-02 にステータスバーを default にしたら 6px の見た目に戻り「狭くなった」との指摘。
+   その朝までの見た目(ナビ全体で約100pt)に合わせて 6+47=53px にする。ホームバー(白い横棒)とも重ならない。 */
+@media (display-mode: standalone){nav{padding-bottom:53px}}
 
 .hdrtop{display:flex;align-items:center;gap:10px}.hdrtop h1{flex:0 0 auto;margin:0}
 /* アプリアイコン: h1の行高(18px x 1.5 = 27px)以内に収め、ヘッダーの縦幅を変えない */
