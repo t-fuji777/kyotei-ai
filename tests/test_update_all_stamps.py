@@ -340,10 +340,14 @@ assert R[5].get("tk") == 0 and "3.1倍未満 2.0倍" in (R[5].get("rs") or ""), 
 assert R[5]["os"]["1-2-3"] == 2.0 and R[5]["odds"]["t3"]["1-2-3"] == 2.0 and R[5]["odds"].get("jt")
 print("9a ok: the candidate is judged with odds refreshed right before the stamp")
 
-# 9b) 取り直した板で条件を満たせば厳選。目安(pr)は付けない(幅が古い板の変動で作られているため)
+# 9b) 取り直した板で条件を満たせば厳選。目安(pr)は判定直前の板用の幅(DRIFT_POINTS_JT)で付く(2026-12-02 再開)
 R, out, calls = run([race(5, "12:14", LOW)], ["--results-only"], fetched_t3={5: HIGH}, switches=ON)
-assert R[5].get("tk") == 1 and R[5]["os"]["1-2-3"] == 9.9 and "pr" not in R[5], R[5]
-print("9b ok: selected with refreshed odds; no payout estimate")
+assert R[5].get("tk") == 1 and R[5]["os"]["1-2-3"] == 9.9 and R[5]["odds"].get("jt"), R[5]
+import common as _C
+assert R[5]["pr"]["1-2-3"] == _C.drift_range(9.9, jt=True) == [6.7, 8.6], R[5].get("pr")
+assert _C.drift_range(9.9) != _C.drift_range(9.9, jt=True), "古い板の幅とは別の表"
+assert _C.drift_range(3.0, jt=True) == [2.6, 3.4] and _C.drift_range(30.0, jt=True) == [18.0, 25.2]
+print("9b ok: selected with refreshed odds; payout estimate uses the judge-board table")
 
 # 9c) 対象日より前は取り直さない(従来どおり保存済みのオッズで判定し、目安も付く)
 R, out, calls = run([race(5, "12:14", HIGH)], ["--results-only"], fetched_t3={5: LOW}, switches=OFF)
@@ -385,10 +389,11 @@ assert R[5]["odds"].get("jt"), "取り直しを省いた時も、判定の直前
 assert R[8].get("tk") == 0 and R[8]["odds"].get("jt") and R[8]["os"]["1-2-3"] == 2.0
 print("9h ok: full pass refreshes only candidates it did not just fetch")
 
-# 9i) 取ったばかりの本オッズで厳選になった時も、目安(pr)は付けない(判定の直前の板なので幅が当てはまらない)
+# 9i) 取ったばかりの本オッズで厳選になった時も、目安(pr)は判定直前の板用の幅で付く
 R, out, calls = run([race(5, "12:14"), race(6, "12:50")], [], fetched_odds={5: HIGH, 6: HIGH}, switches=ON)
-assert t3s(calls["log"]) == [] and R[5].get("tk") == 1 and R[5]["odds"].get("jt") and "pr" not in R[5], R[5]
-print("9i ok: a candidate judged with just-fetched full odds carries jt and no payout estimate")
+assert t3s(calls["log"]) == [] and R[5].get("tk") == 1 and R[5]["odds"].get("jt") and R[5].get("pr"), R[5]
+assert all(v == _C.drift_range(R[5]["os"][c], jt=True) for c, v in R[5]["pr"].items()), R[5]["pr"]
+print("9i ok: a candidate judged with just-fetched full odds carries jt and the judge-board payout estimate")
 
 # 9j) 末尾の追い打刻(結果・展示の取得の間に締切15分前を跨いだ、買い目もオッズも動かないレース)でも取り直す
 START = datetime(2026, 10, 1, 11, 59, 55, tzinfo=JST)
