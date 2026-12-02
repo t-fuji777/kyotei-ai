@@ -1,21 +1,21 @@
 {
  "format": 2,
  "gen": 2,
- "trained_at": "2026-11-03 10:31 JST",
- "rows_train": 1452048,
- "rows_valid": 174618,
- "rows_test": 187062,
- "races_train": 238622,
- "races_valid": 28740,
- "races_test": 31177,
+ "trained_at": "2026-12-03 02:11 JST",
+ "rows_train": 1471272,
+ "rows_valid": 182754,
+ "rows_test": 186846,
+ "races_train": 241802,
+ "races_valid": 30060,
+ "races_test": 31141,
  "period": [
   "20210611",
-  "20261102"
+  "20261202"
  ],
  "best_iterations": {
-  "pl": 886
+  "pl": 1888
  },
- "valid_nll3": 3.72411,
+ "valid_nll3": 3.70475,
  "features": [
   "venue",
   "race_no",
@@ -221,34 +221,34 @@
   "valid_rate": null
  },
  "test_metrics": {
-  "races": 30903,
-  "win_hit_rate": 0.5772,
-  "fuku_hit_rate": 0.7617,
-  "top1_hit_rate": 0.1064,
-  "top6_hit_rate": 0.4099,
-  "top10_hit_rate": 0.5364,
-  "top18_hit_rate": 0.6899,
-  "top6_roi": 0.8119,
-  "top5_hit_rate": 0.3678,
-  "top5_roi": 0.8183,
+  "races": 30801,
+  "win_hit_rate": 0.5779,
+  "fuku_hit_rate": 0.7618,
+  "top1_hit_rate": 0.1065,
+  "top6_hit_rate": 0.4088,
+  "top10_hit_rate": 0.5354,
+  "top18_hit_rate": 0.6895,
+  "top6_roi": 0.818,
+  "top5_hit_rate": 0.3661,
+  "top5_roi": 0.8245,
   "sengen": {
-   "races": 5134,
-   "races_per_day": 25.9,
+   "races": 5254,
+   "races_per_day": 26.1,
    "top5_min": 0.47,
-   "top5_hit_rate": 0.5553
+   "top5_hit_rate": 0.552
   }
  },
  "baseline_metrics": {
-  "races": 30903,
-  "win_hit_rate": 0.5462,
-  "fuku_hit_rate": 0.721,
-  "top1_hit_rate": 0.07,
-  "top6_hit_rate": 0.2885,
-  "top10_hit_rate": 0.4,
-  "top18_hit_rate": 0.5495,
-  "top6_roi": 0.7239,
-  "top5_hit_rate": 0.2557,
-  "top5_roi": 0.7304,
+  "races": 30801,
+  "win_hit_rate": 0.5477,
+  "fuku_hit_rate": 0.7219,
+  "top1_hit_rate": 0.0695,
+  "top6_hit_rate": 0.2893,
+  "top10_hit_rate": 0.4014,
+  "top18_hit_rate": 0.5506,
+  "top6_roi": 0.7357,
+  "top5_hit_rate": 0.2559,
+  "top5_roi": 0.739,
   "sengen": {
    "races": 0,
    "races_per_day": 0.0,
@@ -257,425 +257,425 @@
   }
  },
  "feature_importance": {
-  "h_elola_exp": 1714338.1,
-  "h_plw_p": 611131.0,
-  "h_pl_pos_all": 160676.0,
-  "rel_nat_win": 131221.4,
-  "h_elola_rel": 52771.0,
-  "h_pl_win_all": 52522.8,
-  "h_m_res120_rel": 43199.1,
-  "venue": 43157.2,
-  "h_elola_rank": 41456.9,
-  "h_s_exrel_rel": 37963.7,
-  "h_pl_top2_all": 37257.5,
-  "h_pl_top3_all": 34924.9,
-  "h_s_pos_rel": 34824.0,
-  "h_ex_vs_usual": 30810.6,
-  "h_pos_ew30": 26985.3,
-  "lane": 24996.9,
-  "f_lane_in2": 23677.5,
-  "h_m_exrel120_rel": 22997.6,
-  "h_pl_pos365": 21173.0,
-  "h_m_res60": 20016.7,
-  "rel_nat_rank": 19886.1,
-  "h_m_exrel60": 17805.4,
-  "f_win": 13768.4,
-  "loc_win": 12762.3,
-  "f_noryoku": 12079.8,
-  "h_s_res_rel": 10943.4,
-  "h_plw_rel": 9518.3,
-  "age": 8927.7,
-  "h_vrn_win365": 8923.4,
-  "nat_win": 8441.1,
-  "h_b1_win_all": 8235.6,
-  "r_lane_win365": 7817.3,
-  "h_s_exrel": 7515.5,
-  "h_s_st": 7218.8,
-  "v_lane_top2_365": 6911.4,
-  "h_vrt_win365": 6863.7,
-  "h_pl_top3_365": 6552.7,
-  "h_ex_rel": 5950.4,
-  "h_exh365": 5887.9,
-  "h_elo_n": 5780.0,
-  "h_ex_vs_exp": 5492.0,
-  "ex_time": 5294.8,
-  "v_lane_win365": 5223.4,
-  "r_n90": 5180.5,
-  "h_pl_kmakuri_all": 5135.9,
-  "r_venue_n365": 5087.8,
-  "h_pl_st_all": 4951.7,
-  "r_makuri365": 4590.8,
-  "v_lane_top3_365": 4590.2,
-  "h_k_makuri365": 4410.3,
-  "h_exh_all": 4406.9,
-  "h_b_res120": 4380.7,
-  "h_b1_win365": 4323.2,
-  "f_lane_strank": 4273.8,
-  "h_race_natwin": 4158.9,
-  "weight": 4157.8,
-  "h_vrt_top3_365": 4093.9,
-  "h_pl_top2_365": 4009.7,
-  "h_elo_fd": 3994.1,
-  "h_exh_n365": 3909.0,
-  "r_win90": 3836.5,
-  "h_pos20": 3792.6,
-  "loc_in2": 3749.1,
-  "h_st_rel365": 3598.1,
-  "h_st_sd365": 3597.1,
-  "ex_rank": 3479.4,
-  "h_pl_n_all": 3361.6,
-  "h_top3_ew90": 3208.8,
-  "h_pl_lose_nige_all": 3175.5,
-  "h_b_exrel120": 3154.5,
-  "h_res30": 3135.2,
-  "r_n365": 2925.2,
-  "h_m_age": 2914.8,
-  "h_pl_lose_sashi_all": 2876.6,
-  "h_elola_b1": 2775.5,
-  "r_lane_n365": 2761.4,
-  "h_vrn_top3_365": 2743.4,
-  "h_plw": 2709.1,
-  "h_pl_lose_mz_all": 2580.1,
-  "r_top3_365": 2513.6,
-  "h_vrt_n365": 2475.8,
-  "h_win_ew90": 2424.2,
-  "h_b_n120": 2407.3,
-  "h_m_nep": 2395.1,
-  "h_s_res": 2393.3,
-  "h_m_exrel120": 2393.0,
-  "h_st_rank365": 2388.8,
-  "ex_diff": 2353.0,
-  "rel_motor": 2329.4,
-  "h_b1_class": 2311.9,
-  "h_m_resep": 2290.0,
-  "h_m_res120": 2284.0,
-  "h_pl_lose_makuri_all": 2249.6,
-  "h_pl_st365": 2249.2,
-  "h_b1_n_all": 2234.3,
-  "nat_in2": 2195.4,
-  "h_win_ew30": 2166.3,
-  "h_b1_lose_sashi_all": 2087.3,
-  "h_m_n120": 2069.0,
-  "h_res10": 2034.6,
-  "h_m_pos60": 2031.7,
-  "h_m_exrelep": 2009.3,
-  "h_st_all": 1932.2,
-  "h_m_n60": 1931.7,
-  "h_pl_ksashi_all": 1887.2,
-  "h_b1_st_all": 1881.9,
-  "h_k_mz365": 1850.9,
-  "h_elola_fd": 1843.4,
-  "h_m_top2_120": 1831.4,
-  "h_dl_min": 1807.4,
-  "h_b2_lose_nige_all": 1765.4,
-  "h_elola_maxoth": 1732.5,
-  "r_avg_st180": 1720.9,
-  "boat_in2": 1717.7,
-  "h_k_nuki365": 1694.2,
-  "r_venue_win365": 1646.0,
-  "h_m_top2_60": 1635.7,
-  "h_elola": 1630.5,
-  "h_b1_lose_makuri_all": 1608.6,
-  "h_ex_vs_motor": 1578.9,
-  "r_top2_365": 1561.5,
-  "motor_in2": 1531.2,
-  "h_m_pos120": 1519.8,
-  "h_b1_lose_mz_all": 1519.6,
-  "h_pos5": 1487.1,
-  "h_pl_knuki_all": 1481.8,
-  "wind": 1480.0,
-  "h_s_pos": 1411.0,
-  "h_k_sashi365": 1403.1,
-  "wave": 1397.0,
-  "h_n30": 1371.1,
-  "r_avgpos10": 1351.5,
-  "h_days_since_venue": 1279.3,
-  "h_elo": 1252.1,
-  "v_makuri365": 1235.8,
-  "h_pl_kmz_all": 1230.5,
-  "r_win365": 1200.6,
-  "h_s_top3": 1156.9,
-  "class_i": 1110.2,
-  "h_month": 995.2,
-  "race_no": 917.3,
-  "h_s_n": 862.8,
-  "r_f365": 746.7,
-  "h_s_day": 683.2,
-  "h_s_win": 604.2,
-  "h_dist1200": 393.3,
-  "h_days_since": 393.1,
-  "h_race_nA1": 392.3,
-  "h_last_pos": 362.8,
-  "h_dow": 339.7,
-  "rt_class": 192.4,
-  "v_water": 164.1,
-  "v_tide": 70.5
+  "h_elola_exp": 1740011.3,
+  "h_plw_p": 625874.0,
+  "h_pl_pos_all": 166647.9,
+  "rel_nat_win": 133716.9,
+  "venue": 73574.1,
+  "h_pl_win_all": 56984.8,
+  "h_elola_rel": 54816.2,
+  "h_m_res120_rel": 47430.8,
+  "h_s_exrel_rel": 41918.0,
+  "h_elola_rank": 40116.6,
+  "h_pl_top3_all": 38291.2,
+  "h_s_pos_rel": 36966.9,
+  "h_ex_vs_usual": 34330.3,
+  "h_pl_top2_all": 31225.9,
+  "h_m_exrel120_rel": 28386.3,
+  "h_pos_ew30": 28163.3,
+  "f_lane_in2": 27137.4,
+  "lane": 26478.6,
+  "h_pl_pos365": 25465.7,
+  "h_m_res60": 22299.0,
+  "rel_nat_rank": 21183.8,
+  "h_m_exrel60": 18879.7,
+  "f_win": 15817.8,
+  "h_s_res_rel": 14675.8,
+  "loc_win": 14658.3,
+  "f_noryoku": 13397.8,
+  "h_vrn_win365": 11699.6,
+  "age": 11324.6,
+  "h_vrt_win365": 11100.2,
+  "h_plw_rel": 10425.5,
+  "h_s_exrel": 10313.0,
+  "h_ex_rel": 10276.9,
+  "h_s_st": 10253.9,
+  "v_lane_top2_365": 10181.2,
+  "ex_time": 9967.7,
+  "r_lane_win365": 9118.2,
+  "nat_win": 8976.3,
+  "h_exh365": 8806.9,
+  "h_b1_win_all": 8616.9,
+  "h_pl_top3_365": 8448.8,
+  "h_pl_st_all": 8112.4,
+  "h_pl_kmakuri_all": 7600.1,
+  "r_makuri365": 7561.8,
+  "h_elo_n": 7544.3,
+  "h_race_natwin": 7516.5,
+  "h_exh_all": 7221.3,
+  "h_b_res120": 7166.7,
+  "r_n90": 7052.6,
+  "h_k_makuri365": 6996.1,
+  "r_venue_n365": 6915.9,
+  "loc_in2": 6883.4,
+  "h_b_exrel120": 6667.6,
+  "h_elo_fd": 6626.9,
+  "h_m_age": 6454.9,
+  "v_lane_top3_365": 6449.8,
+  "h_pl_top2_365": 6416.7,
+  "h_st_sd365": 6265.4,
+  "h_ex_vs_exp": 6198.9,
+  "v_lane_win365": 5867.0,
+  "rel_motor": 5813.3,
+  "h_st_rel365": 5811.8,
+  "r_top3_365": 5793.8,
+  "f_lane_strank": 5745.7,
+  "h_exh_n365": 5702.8,
+  "h_pl_n_all": 5688.4,
+  "r_win90": 5635.9,
+  "h_pl_st365": 5613.8,
+  "h_pl_lose_sashi_all": 5593.9,
+  "weight": 5591.2,
+  "h_res30": 5582.5,
+  "h_pl_lose_nige_all": 5560.1,
+  "h_vrt_top3_365": 5386.8,
+  "h_pos20": 5314.6,
+  "h_elola_b1": 5153.1,
+  "h_b2_lose_nige_all": 5142.1,
+  "r_n365": 5117.5,
+  "h_vrn_top3_365": 5069.0,
+  "h_m_resep": 5024.1,
+  "h_pl_lose_mz_all": 5019.7,
+  "h_b1_n_all": 4977.1,
+  "h_b1_lose_mz_all": 4929.9,
+  "boat_in2": 4913.8,
+  "h_res10": 4913.7,
+  "h_b1_lose_makuri_all": 4909.4,
+  "h_b1_win365": 4900.0,
+  "h_st_rank365": 4889.8,
+  "h_s_res": 4830.9,
+  "ex_diff": 4798.5,
+  "h_b1_lose_sashi_all": 4749.2,
+  "h_b_n120": 4742.2,
+  "h_pl_lose_makuri_all": 4733.7,
+  "h_m_res120": 4677.2,
+  "h_m_top2_60": 4660.5,
+  "h_k_nuki365": 4533.7,
+  "h_elola_maxoth": 4531.2,
+  "h_m_pos60": 4508.6,
+  "h_plw": 4503.1,
+  "h_top3_ew90": 4491.6,
+  "h_m_exrelep": 4316.2,
+  "r_venue_win365": 4294.2,
+  "h_win_ew30": 4188.6,
+  "h_st_all": 4184.5,
+  "h_m_n120": 4173.4,
+  "h_vrt_n365": 4170.7,
+  "nat_in2": 4170.3,
+  "h_win_ew90": 4164.9,
+  "h_s_pos": 4159.7,
+  "h_k_mz365": 4156.8,
+  "h_m_top2_120": 4069.6,
+  "h_dl_min": 4051.5,
+  "r_lane_n365": 4001.7,
+  "h_b1_st_all": 3991.3,
+  "h_elola_fd": 3965.7,
+  "motor_in2": 3942.1,
+  "h_m_exrel120": 3909.0,
+  "h_k_sashi365": 3896.0,
+  "h_m_nep": 3855.6,
+  "h_m_pos120": 3806.7,
+  "r_avg_st180": 3765.0,
+  "h_m_n60": 3679.0,
+  "h_pl_ksashi_all": 3650.7,
+  "h_b1_class": 3550.3,
+  "h_ex_vs_motor": 3511.5,
+  "v_makuri365": 3411.2,
+  "h_elola": 3199.4,
+  "h_pl_knuki_all": 3072.9,
+  "h_elo": 3025.9,
+  "h_n30": 2856.0,
+  "r_top2_365": 2764.2,
+  "r_avgpos10": 2717.7,
+  "h_pl_kmz_all": 2558.4,
+  "wind": 2507.6,
+  "h_pos5": 2476.4,
+  "r_win365": 2372.6,
+  "h_month": 2371.8,
+  "h_s_top3": 2163.0,
+  "race_no": 1913.9,
+  "h_days_since_venue": 1819.6,
+  "ex_rank": 1815.4,
+  "wave": 1699.1,
+  "h_s_win": 1683.6,
+  "h_s_n": 1677.2,
+  "r_f365": 1197.7,
+  "h_s_day": 1068.7,
+  "h_dow": 982.1,
+  "h_days_since": 918.9,
+  "class_i": 879.7,
+  "h_last_pos": 846.4,
+  "h_dist1200": 595.5,
+  "h_race_nA1": 519.9,
+  "v_water": 272.0,
+  "rt_class": 260.4,
+  "v_tide": 98.7
  },
  "stage_importance": {
-  "rel1": 276723.4,
-  "n_in": 193912.8,
-  "stage": 145804.3,
-  "win_lane": 72410.3,
-  "rel2": 63828.4,
-  "sec_lane": 18824.1
+  "rel1": 277687.8,
+  "n_in": 194089.6,
+  "stage": 141795.6,
+  "win_lane": 84300.1,
+  "rel2": 71582.0,
+  "sec_lane": 19863.2
  },
  "calib_seed": {
   "t5e": [
    [
-    147,
-    17
+    140,
+    18
    ],
    [
-    485,
-    83
+    497,
+    94
    ],
    [
-    721,
-    168
+    678,
+    156
    ],
    [
-    813,
-    205
+    835,
+    223
    ],
    [
-    822,
-    264
+    862,
+    266
    ],
    [
-    704,
-    268
+    689,
+    251
    ],
    [
-    578,
-    260
+    544,
+    236
    ],
    [
-    401,
-    186
+    400,
+    173
    ],
    [
-    244,
+    232,
     125
    ],
    [
-    123,
-    74
+    139,
+    83
    ],
    [
-    71,
-    39
+    86,
+    58
    ]
   ],
   "t3e": [
    [
-    180,
-    16
+    174,
+    14
    ],
    [
-    831,
-    103
+    811,
+    108
    ],
    [
-    1056,
-    183
+    1110,
+    198
    ],
    [
-    1084,
-    225
+    1059,
+    228
    ],
    [
-    822,
-    222
+    814,
+    214
    ],
    [
-    587,
-    196
+    560,
+    166
    ],
    [
-    305,
-    119
+    296,
+    114
    ],
    [
-    163,
-    60
+    178,
+    65
    ],
    [
-    54,
-    22
+    69,
+    32
    ],
    [
-    27,
-    12
+    31,
+    13
    ]
   ],
   "t4e": [
    [
-    122,
-    12
+    109,
+    8
    ],
    [
-    712,
-    106
+    722,
+    122
    ],
    [
-    1052,
-    228
+    1054,
+    223
    ],
    [
-    1100,
-    275
+    1125,
+    278
    ],
    [
-    903,
-    293
+    875,
+    283
    ],
    [
-    636,
-    254
+    622,
+    236
    ],
    [
-    359,
-    163
+    343,
+    146
    ],
    [
-    225,
-    105
+    252,
+    131
    ]
   ],
   "t5l": [
    [
-    119,
-    20
+    131,
+    8
    ],
    [
-    472,
-    98
+    455,
+    83
    ],
    [
-    872,
-    203
+    878,
+    205
    ],
    [
-    1290,
-    350
+    1306,
+    386
    ],
    [
-    1682,
-    556
+    1635,
+    527
    ],
    [
-    1830,
-    697
+    1810,
+    699
    ],
    [
-    1625,
-    716
+    1618,
+    723
    ],
    [
-    1139,
-    557
+    1099,
+    547
    ],
    [
-    688,
-    381
+    696,
+    385
    ],
    [
-    320,
-    186
+    324,
+    180
    ],
    [
-    159,
-    110
+    212,
+    145
    ]
   ],
   "t3l": [
    [
-    154,
-    18
+    162,
+    10
    ],
    [
-    876,
-    115
+    858,
+    113
    ],
    [
-    1579,
-    277
+    1599,
+    302
    ],
    [
-    2248,
-    512
+    2192,
+    484
    ],
    [
-    2223,
-    637
+    2198,
+    635
    ],
    [
-    1569,
-    525
+    1534,
+    509
    ],
    [
-    907,
-    346
+    902,
+    353
    ],
    [
-    420,
+    453,
     203
    ],
    [
-    149,
-    78
+    169,
+    81
    ],
    [
-    71,
-    40
+    97,
+    57
    ]
   ],
   "t4l": [
    [
-    97,
-    11
+    107,
+    3
    ],
    [
-    715,
-    129
+    707,
+    118
    ],
    [
-    1456,
-    322
+    1481,
+    344
    ],
    [
-    2178,
-    596
+    2162,
+    590
    ],
    [
-    2395,
-    799
+    2318,
+    797
    ],
    [
-    1788,
-    709
+    1735,
+    715
    ],
    [
-    996,
-    477
+    1033,
+    487
    ],
    [
-    571,
-    330
+    621,
+    346
    ]
   ]
  },
  "self_check": {
-  "date": "20261102",
-  "races": 156,
+  "date": "20261202",
+  "races": 144,
   "ok": true,
   "nan_mismatch": 0,
   "cells_over_tol": 0,
-  "races_bit_exact": 156,
+  "races_bit_exact": 144,
   "max_abs_diff_features": 0.0,
-  "max_abs_diff_P": 0.0,
+  "max_abs_diff_P": 1.1102230246251565e-16,
   "rtol": 1e-06,
   "p_tol": 1e-06,
-  "seconds": 17.0
+  "seconds": 16.2
  }
 }
