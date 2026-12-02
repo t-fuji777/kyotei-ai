@@ -1463,7 +1463,7 @@ def test_real_model_roundtrip_is_identical():
             pt.lgb.Booster = real_booster
         assert "build を読めない" in out and "model: live trained_at=%s" % ptr["trained_at"] in out, out
         # 改行が CRLF のモデルは LightGBM に渡さず、次の候補へ落ちる(渡すとプロセスごと落ちる)
-        bw = ms._p("build") / "model_win.txt"
+        bw = ms._p("build") / ms.FORMATS[real_fmt][0]      # 形1は model_win.txt、形2は model.txt
         lf = bw.read_bytes()
         bw.write_bytes(lf.replace(b"\n", b"\r\n"))
         try:
