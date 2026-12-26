@@ -513,7 +513,7 @@ def predict_races(tgt: pd.DataFrame, hist, fan, models, sengen, meta=None, cfg=N
 
 
 def predict_live_rows(ymd, card_races, tgt, meta, models, sengen):
-    """直前の再予測の共通部分(predict_live と update_live が使う)。
+    """直前の再予測の共通部分(predict_live が使う)。
     世代1: 履歴を読んで今までどおり predict_races。世代2: 当日分の保存(無ければ作る)から9列だけ更新して予測。
     card_races はその日の番組表の全レース(保存を作る時に要る)、tgt は対象レースの行(直前情報入り)。"""
     gen = model_gen(meta)

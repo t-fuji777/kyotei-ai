@@ -20,10 +20,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        year: [2021, 2022, 2023, 2024, 2025, 2026]
+        year: [2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install lhafile pandas requests
@@ -45,7 +45,7 @@ jobs:
           subprocess.run(["python", "scripts/build_dataset.py", "--start", str(cs),
                           "--end", str(ce), "--sleep", "0.25"], check=True)
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: entries-${{ matrix.year }}
           path: data/races/entries_${{ matrix.year }}.csv.gz
@@ -55,12 +55,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install lhafile pandas requests
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: entries-*
           path: data/races/

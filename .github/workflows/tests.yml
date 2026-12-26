@@ -24,7 +24,8 @@ on:
       - "tests/**"
       - "docs/index.html"
       - "docs/sw.js"
-      - ".github/workflows/tests.yml"
+      - ".github/workflows/**"
+      - "constraints.txt"
 # 他のワークフロー(data / auto-update / watchdog など)とは別の group にして、互いに待たせない。
 # 続けて push された時は古い回を止めて最新だけ回す(結果が要るのは最新のコードだけ)。
 concurrency:
@@ -43,18 +44,32 @@ jobs:
       # run の作業ディレクトリは既定でリポジトリの根(GITHUB_WORKSPACE)なので cd は要らない。
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "24"
       # lightgbm は4系に固定(daily.yml / train.yml / auto-update.yml と同じ指定)。
       # pyyaml は test_workflows_gen2.py が yml の構造(手順の順番・if 条件)を見るのに使う(無いと文字列の確認だけに落ちる)。
       # lhafile(LZH の解凍)と pywebpush は軽いテストでは使わない(通信を伴う経路は偽物に差し替えてある)。
+      # 版は constraints.txt で固定する(本番の daily / auto-update / train と同じ版でテストする。2026-12-26)。
       - id: deps
-        run: pip install pandas numpy "lightgbm>=4.6,<5" requests pyyaml
+        run: pip install -c constraints.txt pandas numpy "lightgbm>=4.6,<5" requests pyyaml
+      # 本番で入れるライブラリの一式(daily と auto-update の pip install を合わせたもの)が、constraints.txt の版の
+      # 組み合わせで本当に入るかを、テスト用とは別の場所(venv)で確かめる。constraints.txt を書き換えた時に、
+      # 本番の朝より前にここで分かる。入った版は注記(versions)に出す(ログを開かなくても実行結果の注記で読める)。
+      # テスト用の環境には入れない(pywebpush の実物が入ると、偽物に差し替えるテストの前提が変わるため)。
+      - name: 本番と同じ一式が constraints.txt の版で入るか
+        id: prod_deps
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          python -m venv "$RUNNER_TEMP/prodenv"
+          "$RUNNER_TEMP/prodenv/bin/pip" install -q -c constraints.txt lhafile pandas numpy "lightgbm>=4.6,<5" pillow requests "pywebpush==2.5.0"
+          "$RUNNER_TEMP/prodenv/bin/python" -c "import pandas, numpy, lightgbm, lhafile, requests, PIL, pywebpush"
+          V=$("$RUNNER_TEMP/prodenv/bin/pip" freeze | grep -iE '^(pandas|numpy|lightgbm|lhafile|requests|pillow|pywebpush|scipy)==' | tr '\n' ' ')
+          echo "::notice title=versions::python $(python -V 2>&1 | cut -d' ' -f2) / $V"
       # ---- ここから1本ずつ。各手順の if は「前のテストが落ちても回す(!cancelled())。ただし準備(deps)が
       #      失敗していれば回さない(ImportError で全部落ちて見づらいだけ)」。
       #      「(有れば)」の2本は、ファイルがまだ無ければ省く(hashFiles が空)。
@@ -90,6 +105,10 @@ jobs:
         id: features_rookie
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: python tests/test_features_rookie.py
+      - name: test_year_boundary (年またぎと、的中実績を全期間残すこと)
+        id: year_boundary
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: python tests/test_year_boundary.py
       - name: test_workflows_gen2 (ワークフロー yml の形)
         id: workflows_gen2
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -129,6 +148,7 @@ jobs:
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         env:
           RESULTS: |
+            本番の一式が constraints.txt の版で入る=${{ steps.prod_deps.outcome }}
             test_parse_b=${{ steps.parse_b.outcome }}
             test_daily_gate=${{ steps.daily_gate.outcome }}
             test_record_rules=${{ steps.record_rules.outcome }}
@@ -137,6 +157,7 @@ jobs:
             test_build_calib=${{ steps.build_calib.outcome }}
             test_fetch_before=${{ steps.fetch_before.outcome }}
             test_features_rookie=${{ steps.features_rookie.outcome }}
+            test_year_boundary=${{ steps.year_boundary.outcome }}
             test_workflows_gen2=${{ steps.workflows_gen2.outcome }}
             test_notify_push=${{ steps.notify_push.outcome }}
             test_model_store=${{ steps.model_store.outcome }}

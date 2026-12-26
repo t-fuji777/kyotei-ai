@@ -48,8 +48,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       # 1日7回の予約のうち、最初に成功した回のあとに着弾した回はここで終わる。
@@ -74,7 +74,7 @@ jobs:
       # lightgbm は4系に固定する。世代2の学習は独自の目的関数を params に渡す書き方で、4系が前提
       # (5系で動きが変わっても朝の学習が黙って壊れないように)。開催中ループ・train.yml と同じ指定。
       - if: steps.gate.outputs.skip != 'true'
-        run: pip install lhafile pandas numpy "lightgbm>=4.6,<5" pillow requests
+        run: pip install -c constraints.txt lhafile pandas numpy "lightgbm>=4.6,<5" pillow requests
       - name: ensure icons
         if: steps.gate.outputs.skip != 'true'
         run: python scripts/make_icons.py

@@ -229,7 +229,7 @@ def test_auto_update():
         return
     doc = load(path)
     steps = steps_of(doc, "loop")
-    i_pip = step_index(steps, run_has('pip install pandas numpy "lightgbm>=4.6,<5" lhafile requests'), "pip install")
+    i_pip = step_index(steps, run_has('pip install -c constraints.txt pandas numpy "lightgbm>=4.6,<5" lhafile requests'), "pip install")
     assert i_pip == 2, "auto-update.yml: pip install の位置が変わっている(checkout, setup-python の次)"
     # ループ本体は触っていない: 代行経路(self_heal)は build_calib を呼び、docs(calib.json)を add する
     run = steps_of(doc, "loop")[-1]["run"]
@@ -237,6 +237,48 @@ def test_auto_update():
     assert "python scripts/model_store.py fetch || true" in run
     assert doc["jobs"]["loop"]["timeout-minutes"] == 320
     print("  auto-update.yml OK")
+
+
+# ------------------------------------------- ライブラリの版の固定と、実行部品の版
+def test_pins_and_actions():
+    """constraints.txt で版を固定していること、Node 20 用の古い実行部品が残っていないこと(2026-12-26)。"""
+    cpath = os.path.join(ROOT, "constraints.txt")
+    assert os.path.exists(cpath), "constraints.txt が無い"
+    pins = {}
+    for ln in read(cpath).splitlines():
+        ln = ln.strip()
+        if ln and not ln.startswith("#"):
+            assert re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*", ln), f"constraints.txt: 版を1つに固定していない行 {ln!r}"
+            name, ver = ln.split("==")
+            pins[name.lower()] = ver
+    for name in ("pandas", "numpy", "lightgbm", "lhafile", "requests", "pillow", "pywebpush"):
+        assert name in pins, f"constraints.txt: {name} の版が無い"
+    assert pins["lightgbm"].startswith("4."), "constraints.txt: lightgbm は4系(yml の指定 >=4.6,<5 と合わせる)"
+    ymls = sorted(fn for fn in os.listdir(WF) if fn.endswith(".yml"))
+    for fn in ymls:
+        text = read(os.path.join(WF, fn))
+        # 学習・予測に使うライブラリを入れる行は、必ず constraints.txt を通す
+        for ln in text.splitlines():
+            if "pip install" in ln and not ln.lstrip().startswith("#") and re.search(r"\b(numpy|lightgbm)\b", ln):
+                assert "-c constraints.txt" in ln, f"{fn}: 版を固定せずに入れている行 {ln.strip()!r}"
+        # 通知のライブラリは yml に直接書いた版と constraints.txt の版を同じにする
+        for ver in re.findall(r'"pywebpush==([0-9.]+)"', text):
+            assert ver == pins["pywebpush"], f"{fn}: pywebpush=={ver} が constraints.txt({pins['pywebpush']})と違う"
+        # Node 20 用の版(GitHub が非推奨にした)に戻っていない
+        for old in ("actions/checkout@v4", "actions/setup-python@v5", "actions/setup-node@v4",
+                    "actions/upload-artifact@v4", "actions/download-artifact@v4"):
+            assert old not in text, f"{fn}: Node 20 用の {old} が残っている"
+    for fn in ("daily.yml", "auto-update.yml", "train.yml", "tests.yml"):
+        assert "-c constraints.txt" in read(os.path.join(WF, fn)), f"{fn}: constraints.txt を使っていない"
+    # 2026年6月の立ち上げ期の手動用ワークフロー(周回の書き込みを上書きする作り)が戻っていない
+    for gone in ("all.yml", "live.yml", "odds.yml", "results.yml", "accbackfill.yml", "assemble2.yml"):
+        assert gone not in ymls, f"{gone}: 削除した手動用ワークフローが戻っている"
+    # backfill.yml の年の一覧に今年が入っている(入っていない年のデータは黙って飛ばされる)
+    if yaml is not None:
+        years = load(os.path.join(WF, "backfill.yml"))["jobs"]["chunk"]["strategy"]["matrix"]["year"]
+        from datetime import datetime
+        assert datetime.now().year in years, f"backfill.yml: 年の一覧 {years} に今年が無い(足す)"
+    print("  ライブラリの版の固定・実行部品の版 OK")
 
 
 # ------------------------------------------------------------ .gitignore
@@ -261,7 +303,7 @@ def test_all_yaml_parse():
 
 
 if __name__ == "__main__":
-    tests = [test_all_yaml_parse, test_daily, test_watchdog, test_train, test_auto_update, test_gitignore]
+    tests = [test_all_yaml_parse, test_daily, test_watchdog, test_train, test_auto_update, test_pins_and_actions, test_gitignore]
     failed = 0
     for t in tests:
         try:

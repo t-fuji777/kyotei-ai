@@ -32,12 +32,12 @@ jobs:
       IN_MODEL_GEN: ${{ github.event.inputs.model_gen }}
       ALLOW_FORMAT_CHANGE: ${{ github.event.inputs.allow_format_change }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       # lightgbm は4系に固定する(世代2の学習は独自の目的関数を渡す書き方で4系が前提。daily.yml と同じ指定)。
-      - run: pip install pandas numpy "lightgbm>=4.6,<5"
+      - run: pip install -c constraints.txt pandas numpy "lightgbm>=4.6,<5"
       # dry_run の時は GNU time(/usr/bin/time -v)で所要時間と作業メモリの最大(Maximum resident set size)
       # を測る。実行機に無ければ入れ、それも駄目なら測らずに学習だけ行う(計測の都合で学習を止めない)。
       # 学習が失敗した時(自己検査の不一致を含む)は、計測の出力を残してからこの手順を失敗にする。
