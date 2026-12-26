@@ -1013,7 +1013,7 @@ const GEN_STARTS=[[6,144],[5,108],[4,98],[3,78],[2,62],[1,1]];
 // いま動いているこの画面の通し番号。sw.js の CACHE(kyotei-ai-v<番号>)と必ず同じ数字にする(テストが確かめる)。
 // 以前は表示のたびに配信中の sw.js から番号を読んでいたので、開いたままの古い画面でも新しい版の番号が出て、
 // スクリーンショットでの調査の時に「どの版が動いているか」が分からなかった(2026-12-26 に是正)。
-const APP_BUILD=177;
+const APP_BUILD=178;
 const _verLabel=n=>{const g=GEN_STARTS.find(x=>n>=x[1])||[1,1];return `v${g[0]}.${n-g[1]}`;};
 async function _renderAppVer(){
   const hv=document.getElementById("hdrVer"), el=document.getElementById("appVer");
@@ -1293,7 +1293,7 @@ if("serviceWorker" in navigator){
   // 既にSWが制御していた=更新の場合のみ、新SW有効化時に1回だけリロード。
   // 初回訪問(controller無し)のclaimでは発火してもリロードしない(不要な二重読込を防止)。
   var _hadCtrl=!!navigator.serviceWorker.controller;
-  navigator.serviceWorker.register("sw.js");
+  navigator.serviceWorker.register("sw.js").catch(()=>{}); // 登録できない環境(アプリ内ブラウザ等)でも、画面は通常どおり動く
   _renderAppVer(); // ロゴ横のバージョンは起動時から表示(設定タブを開かなくても埋まる)
   let _swReloading=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{

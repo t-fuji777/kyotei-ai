@@ -1,4 +1,4 @@
-const CACHE = "kyotei-ai-v177";
+const CACHE = "kyotei-ai-v178";
 
 self.addEventListener("install", e => {
   e.waitUntil(
@@ -15,8 +15,10 @@ self.addEventListener("install", e => {
 
 self.addEventListener("activate", e => {
   e.waitUntil(
+    // 消すのは、このアプリの古い版の保存分(kyotei-ai-…)だけ。保存場所は同じオリジン(t-fuji777.github.io)の
+    // 全サイトで共有なので、名前で絞らないと、版を上げるたびに他のアプリ(/kinlog/ など)の保存分まで消える。
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith("kyotei-ai-") && k !== CACHE).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });

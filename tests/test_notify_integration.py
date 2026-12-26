@@ -39,6 +39,9 @@ os.environ["NO_PROXY"] = "127.0.0.1,localhost"     # 手元にプロキシの設
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import notify as N
 
+# 文面は較正表(docs/calib.json)の値に左右されないよう、的中率を固定する(tests/test_notify_push.py と同じ)。
+N._hit_rate_text = lambda r: "的中率 54%"
+
 JST = timezone(timedelta(hours=9))
 YMD = "20261003"
 
@@ -252,8 +255,8 @@ def test_confirmation_on_the_wire():
     assert head["alg"] == "ES256" and claims["aud"] == BASE and claims["sub"] == N.PUSH_CONTACT
     assert 0 < claims["exp"] - time.time() <= 24 * 3600
     assert len(p["body"]) < 4096
-    assert decrypt(p) == {"title": "厳選プラン確定 17:04 / 下関5R 締切17:19",
-                          "body": "買い目 1-3-4 / 1-4-3 / 1-3-5",
+    assert decrypt(p) == {"title": "厳選確定",
+                          "body": "下関5R 締切17:19 的中率 54%",
                           "tag": "conf-%s-19-5" % YMD}, decrypt(p)
     assert json.loads(N.STATE_PATH.read_text(encoding="utf-8")) == {"sent": ["conf-%s-19-5" % YMD]}
     with quiet():
@@ -268,7 +271,7 @@ def test_result_and_cancellation():
         N.notify_events(race5(result={"order": "1-3-4", "pay3t": 1230}), YMD)
     p = LOG["push"][-1]
     assert p["headers"]["ttl"] == "3600", "結果だけの通知は長く保持させる"
-    assert decrypt(p) == {"title": "アリテイ", "body": "的中 下関5R 1-3-4 払戻1230円", "tag": "res-%s-19-5" % YMD}
+    assert decrypt(p) == {"title": "厳選結果", "body": "【○】下関5R 払戻1230円", "tag": "res-%s-19-5" % YMD}, decrypt(p)
     assert len(LOG["push"]) == 1, "締切を過ぎた確定は送らない(結果だけ)"
     reset([sub("owner")])
     with quiet():
@@ -496,9 +499,9 @@ def test_update_all_results_only_end_to_end():
         races, state, el = go([sub("owner")])
         assert races[5]["tk"] == 1 and races[5]["pt"] == "17:04"
         assert order == ["publish", "push:owner", "result:1"], order
-        assert decrypt(pushes("owner")[0]) == {"title": "厳選プラン確定 17:04 / 下関5R 締切17:19",
-                                               "body": "買い目 1-2-3 / 1-3-2 / 2-1-3",
-                                               "tag": "conf-%s-19-5" % YMD}
+        assert decrypt(pushes("owner")[0]) == {"title": "厳選確定",
+                                               "body": "下関5R 締切17:19 的中率 54%",
+                                               "tag": "conf-%s-19-5" % YMD}, decrypt(pushes("owner")[0])
         assert state == {"sent": ["conf-%s-19-5" % YMD]}
 
         # 2) 配信サーバーが応答しない: 上限(ここでは2秒。本番は30秒)で切り上げて、結果の取得へ進む

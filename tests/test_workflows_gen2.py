@@ -251,7 +251,8 @@ def test_pins_and_actions():
             assert re.fullmatch(r"[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*", ln), f"constraints.txt: 版を1つに固定していない行 {ln!r}"
             name, ver = ln.split("==")
             pins[name.lower()] = ver
-    for name in ("pandas", "numpy", "lightgbm", "lhafile", "requests", "pillow", "pywebpush"):
+    for name in ("pandas", "numpy", "lightgbm", "lhafile", "requests", "pillow", "pywebpush",
+                 "py-vapid", "cryptography", "http-ece"):
         assert name in pins, f"constraints.txt: {name} の版が無い"
     assert pins["lightgbm"].startswith("4."), "constraints.txt: lightgbm は4系(yml の指定 >=4.6,<5 と合わせる)"
     ymls = sorted(fn for fn in os.listdir(WF) if fn.endswith(".yml"))
@@ -261,6 +262,10 @@ def test_pins_and_actions():
         for ln in text.splitlines():
             if "pip install" in ln and not ln.lstrip().startswith("#") and re.search(r"\b(numpy|lightgbm)\b", ln):
                 assert "-c constraints.txt" in ln, f"{fn}: 版を固定せずに入れている行 {ln.strip()!r}"
+        # 通知のライブラリも constraints.txt を通す(中で使う py-vapid / cryptography / http-ece の版まで固定する)
+        for ln in text.splitlines():
+            if "pip" in ln and "install" in ln and "pywebpush" in ln and not ln.lstrip().startswith("#"):
+                assert "-c constraints.txt" in ln, f"{fn}: pywebpush を版を固定せずに入れている行 {ln.strip()!r}"
         # 通知のライブラリは yml に直接書いた版と constraints.txt の版を同じにする
         for ver in re.findall(r'"pywebpush==([0-9.]+)"', text):
             assert ver == pins["pywebpush"], f"{fn}: pywebpush=={ver} が constraints.txt({pins['pywebpush']})と違う"

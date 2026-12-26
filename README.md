@@ -60,6 +60,7 @@
 
 - Actions で入れる Python のライブラリは `constraints.txt` で版を固定している(各 yml の pip install に `-c constraints.txt`)。無人で動くので、新しい版が出た朝に黙って動きが変わらないようにするため。上げる時は `constraints.txt` を書き換えて push する(tests.yml が同じ版で全部のテストを回す。入った版は tests の実行結果の注記 `versions` に出る)。
 - Python は各 yml の `python-version: "3.12"`。上げる時は `constraints.txt` も対応する版へ一緒に上げる。
+- 通知の送信に使う pywebpush と、その中で使う py-vapid / cryptography / http-ece / aiohttp も `constraints.txt` で固定している(2026-12-27)。
 - 実行部品(`actions/checkout` など)は Node 24 で動く版を使う。
 - 手元で動かす時の依存は `requirements.txt`(版は固定していない)。
 
@@ -104,9 +105,9 @@ node tests/front_push_test.mjs                       # アプリ側(docs/index.h
 
 - 軽いテスト(通信なし・リポジトリの中身だけで動く・合計1〜2分)は `.github/workflows/tests.yml` が自動で回す。動くのは main への push で `scripts/` `tests/` `docs/index.html` `docs/sw.js` `.github/workflows/` `constraints.txt` のどれかが変わった時(Actions から手動実行も可)。開催中ループや daily の「auto results」の commit(`docs/predictions/` など)では動かない。回すもの: `test_parse_b` `test_daily_gate` `test_record_rules` `test_update_all_stamps` `test_gen_rules` `test_build_calib` `test_fetch_before` `test_features_rookie` `test_workflows_gen2` `test_notify_push` `test_model_store` `test_train_v2 --quick` `test_merge_dayfile` `test_boards` `test_year_boundary`、node の `front_push_test.mjs` `front_gen_test.mjs`。1本ずつ手順に分け、途中で1本落ちても残りを回し、1本でも落ちればワークフローは失敗(要約に結果の一覧が出る。落ちた手順のログを見る)。
 - コードを push した後は tests.yml の結果を必ず見る(2026-11-03 に予備モデルを入れ替えた時、見ずに進めて1か月落ちたままだった)。
+- `test_notify_integration.py`(実物の pywebpush / py_vapid を通し、127.0.0.1 に立てた偽の配信サーバーへ送る)は、tests.yml が「本番と同じ一式」を入れた別の環境で回す(2026-12-27 から。以前は手元だけの扱いで、通知の文面を変えた10月から期待値が古いまま落ちていた)。手元で回す時は pywebpush を入れた環境で(入っていなければ「飛ばした」と出て終わる)。
 - 重いテストは手元だけで回す(tests.yml では回さない):
   - `test_features_hist.py` `test_model_v2.py` `test_predict_v2.py`: 実験フォルダ(環境変数 `KYOTEI_REBUILD_DIR`)の成果物や main のクローンが要り、全期間の履歴の特徴量を何度も作るので 2〜4分・作業メモリ 4GB 台。`test_predict_v2.py` の世代1のモデルは、予備が形1だった最後の commit から取る(浅いクローンでは動かない)
-  - `test_notify_integration.py`: 実物の pywebpush / py_vapid を入れ、127.0.0.1 に偽の配信サーバーを立てて通信する(入っていなければ飛ばすだけ)
   - `test_train_v2.py` を `--quick` 無しで: entries での世代2の学習(約3〜6分・作業メモリ 3GB 台)
 
 ## 免責

@@ -6,9 +6,9 @@ name: tests
 #       tests/test_features_hist.py / test_model_v2.py / test_predict_v2.py
 #         実験フォルダ(rebuild/。環境変数 KYOTEI_REBUILD_DIR)の成果物や main のクローンが要り、全期間の
 #         履歴の特徴量を何度も作るので 2〜4分・作業メモリ4GB台。Actions の実行機には成果物が無く、重すぎる。
-#       tests/test_notify_integration.py
-#         実物の pywebpush / py_vapid / cryptography を入れ、127.0.0.1 に偽の配信サーバーを立てて通信する。
-#         pywebpush が無ければ「飛ばした」で正常終了するだけなので、ここで回しても確かめたことにならない。
+#   - tests/test_notify_integration.py(実物の pywebpush / py_vapid / cryptography を通し、127.0.0.1 に立てた
+#     偽の配信サーバーへ送る)は、「本番と同じ一式」を入れた別の環境(prodenv)で回す(2026-12-27 から)。
+#     以前は手元だけで回す扱いで、通知の文面を変えた10月から期待値が古いまま落ちていたのに気づけなかった。
 #       tests/test_train_v2.py の --quick 無し
 #         entries での世代2の学習(約3〜6分・作業メモリ3GB台)。ここでは --quick(合成データだけ)で回す。
 #   - リポジトリへは何も書き込まない(contents: read)。開催中ループ(auto-update)や daily の「auto results」の
@@ -22,6 +22,7 @@ on:
     paths:
       - "scripts/**"
       - "tests/**"
+      - "push-worker/**"
       - "docs/index.html"
       - "docs/sw.js"
       - ".github/workflows/**"
@@ -70,6 +71,16 @@ jobs:
           "$RUNNER_TEMP/prodenv/bin/python" -c "import pandas, numpy, lightgbm, lhafile, requests, PIL, pywebpush"
           V=$("$RUNNER_TEMP/prodenv/bin/pip" freeze | grep -iE '^(pandas|numpy|lightgbm|lhafile|requests|pillow|pywebpush|scipy)==' | tr '\n' ' ')
           echo "::notice title=versions::python $(python -V 2>&1 | cut -d' ' -f2) / $V"
+      # 通知の送信を、実物のライブラリ(constraints.txt の版)で端から端まで確かめる。偽物に差し替えるテスト
+      # (test_notify_push)では、引数名の間違いやライブラリの版が上がった時の食い違いが分からない。
+      # pywebpush が無いと「飛ばした」で正常終了してしまうので、飛ばした時は失敗にする。
+      - name: test_notify_integration (実物のライブラリで送信。通信は 127.0.0.1 の中だけ)
+        id: notify_integration
+        if: ${{ !cancelled() && steps.prod_deps.outcome == 'success' }}
+        run: |
+          "$RUNNER_TEMP/prodenv/bin/python" tests/test_notify_integration.py | tee "$RUNNER_TEMP/notify_integration.log"
+          test "${PIPESTATUS[0]}" -eq 0
+          if grep -q "^SKIPPED" "$RUNNER_TEMP/notify_integration.log"; then echo "::error::test_notify_integration が飛ばされた(pywebpush が入っていない)"; exit 1; fi
       # ---- ここから1本ずつ。各手順の if は「前のテストが落ちても回す(!cancelled())。ただし準備(deps)が
       #      失敗していれば回さない(ImportError で全部落ちて見づらいだけ)」。
       #      「(有れば)」の2本は、ファイルがまだ無ければ省く(hashFiles が空)。
@@ -145,6 +156,12 @@ jobs:
         id: front_gen
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: node tests/front_gen_test.mjs
+      # 通知の受け口(Cloudflare Worker)のテスト。本番の Worker へは通信しない(worker.js を読み込んで直接呼ぶ)。
+      # 以前は手元だけで回していた(2026-12-27 に追加)。Worker の本番への設置は持ち主が手で行う。
+      - name: worker_test.mjs (通知の受け口 push-worker)
+        id: worker
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: node push-worker/test/worker_test.mjs
       # ---- まとめ。全部回したあと、結果の一覧を要約(Summary)に出し、1本でも落ちていれば非0で終わる。
       #      落ちたテストは上の手順が赤で残っているので、そのログを見る。
       #      skipped は「(有れば)」のファイルがまだ無くて省いたもの(失敗ではない)。
@@ -165,12 +182,14 @@ jobs:
             test_blocked_and_cancelled=${{ steps.blocked_and_cancelled.outcome }}
             test_workflows_gen2=${{ steps.workflows_gen2.outcome }}
             test_notify_push=${{ steps.notify_push.outcome }}
+            test_notify_integration=${{ steps.notify_integration.outcome }}
             test_model_store=${{ steps.model_store.outcome }}
             test_train_v2 --quick=${{ steps.train_v2.outcome }}
             test_merge_dayfile=${{ steps.merge_dayfile.outcome }}
             test_boards=${{ steps.boards.outcome }}
             front_push_test.mjs=${{ steps.front_push.outcome }}
             front_gen_test.mjs=${{ steps.front_gen.outcome }}
+            worker_test.mjs=${{ steps.worker.outcome }}
         run: |
           {
             echo "### tests"

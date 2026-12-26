@@ -292,7 +292,7 @@ jobs:
           # この通知は、厳選の通知を購読している全端末へ届く。いま購読しているのは持ち主だけ、という
           # 前提で送っている(Webhook が未設定の間、スマホへすぐ届く経路はこれだけ)。他の利用者が
           # 購読し始めたら、このジョブの env から VAPID_PRIVATE を外して、運用の知らせを配らないようにする。
-          pip install -q "pywebpush==2.5.0" || true
+          pip install -q -c constraints.txt "pywebpush==2.5.0" || true
           TEXT="$(printf '朝次処理の異常を検知しました。\n判定: %s / 復旧: %s\nIssueを確認してください。' \
             "${{ steps.check.outputs.level }}" "${{ steps.recheck.outputs.recovered }}")"
           if [ -n "$MODEL_LEVEL" ]; then

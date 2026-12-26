@@ -528,6 +528,25 @@ def test_result_and_bundles_keep_the_default_title():
         assert N._event_tag(ids[:1]) == ids[0]
 
 
+def test_confirmation_and_result_found_together_go_out_as_two_notifications():
+    # 同じ会場で厳選が続く時、5R の結果と 6R の確定が同じ回に見つかる(5R の確定は送信済み)。
+    # 1通にまとめると題名が「アリテイ」になり、結果まで確定用の短い保持時間で送られていた(2026-12-27 に分けた)。
+    with state_file() as path:
+        reset([sub(1)])
+        set_now("17:05")
+        N.notify_events(pred_of(race5()), YMD)
+        set_now("17:41")                                  # 6R は締切17:55 の14分前
+        r5 = race5(result={"order": "1-3-4", "pay3t": 1230})
+        r6 = race5(no=6, deadline="17:55", pt="17:41")
+        assert N.notify_events(pred_of(r5, r6), YMD) is False
+        p = payloads()
+        assert len(p) == 3, p
+        assert p[1] == {"title": "厳選確定", "body": "下関6R 締切17:55 的中率 54%", "tag": "conf-%s-19-6" % YMD}, p[1]
+        assert p[2] == {"title": "厳選結果", "body": "【○】下関5R 払戻1230円", "tag": "res-%s-19-5" % YMD}, p[2]
+        assert SENT[1]["ttl"] == 14 * 60 and SENT[2]["ttl"] == N.PUSH_TTL_RESULT_SEC, (SENT[1]["ttl"], SENT[2]["ttl"])
+        assert saved_ids(path) == ["conf-%s-19-5" % YMD, "conf-%s-19-6" % YMD, "res-%s-19-5" % YMD]
+
+
 def test_resend_after_failure_carries_the_same_tag():
     """送り直しの通知は同じ tag になる(端末側で前の通知と置き換わり、重ならない)。"""
     with state_file():

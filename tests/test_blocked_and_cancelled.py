@@ -29,6 +29,23 @@ import update_all as U        # noqa: E402
 import update_results as UR   # noqa: E402
 import build_dataset as BD    # noqa: E402
 
+
+class _Plain:
+    """テストがわざと起こした失敗の ::warning:: を、Actions に本物の警告(実行結果の注記)として拾わせない。
+    行頭の :: を崩して出す(tests.yml の注記に、本番の警告と見分けのつかない行が並んでいた)。"""
+
+    def __init__(self, s):
+        self._s = s
+
+    def write(self, t):
+        return self._s.write(t.replace("::warning", ": :warning").replace("::error", ": :error"))
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+sys.stdout = _Plain(sys.stdout)
+
 JST = timezone(timedelta(hours=9))
 N = [0]
 

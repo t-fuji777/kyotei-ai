@@ -735,10 +735,15 @@ def notify_events(pred: dict, ymd: str) -> bool:
     # 送信に成功したチャンクのidだけをsentに記録し、失敗分は次サイクル(60秒後)に再送する。
     # webhook/Web Pushは独立で判定し、どちらか一方でも成功すればsent登録する
     # (両方失敗の場合のみ再送対象)。webhook未設定でWeb Pushのみの構成でも動作する。
+    # 確定(conf-)と結果(res-)は別の通知に分ける(2026-12-27)。同じ会場で厳選が2レース続くと、前のレースの
+    # 結果と次のレースの確定が同じ回に見つかる。1通にまとめると題名がどちらの形にもならず(題名「アリテイ」・
+    # 本文に「厳選確定」と【○】が混ざる)、結果まで確定用の短い保持時間(締切まで)で送られていた。
+    # events は確定が先・結果が後の順なので、種類が変わったところで切れば、確定の通知が先に出る。
     chunks = []
     cur_ids, cur_msgs, cur_len = [], [], 0
     for eid, msg in new_events:
-        if cur_msgs and cur_len + len(msg) + 1 > 1800:
+        kind_changed = bool(cur_ids) and eid.split("-", 1)[0] != cur_ids[-1].split("-", 1)[0]
+        if cur_msgs and (kind_changed or cur_len + len(msg) + 1 > 1800):
             chunks.append((cur_ids, cur_msgs))
             cur_ids, cur_msgs, cur_len = [], [], 0
         cur_ids.append(eid)

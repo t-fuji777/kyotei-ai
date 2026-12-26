@@ -113,7 +113,6 @@ def evaluate(pred, th, now=None, gate=True):
     today = now.strftime("%Y%m%d")
     past_gate = (now.hour * 60 + now.minute) >= hhmm_to_min(th["morning_gate_hhmm"])
     crit, warn = [], []
-    no_race = bool(pred.get("no_race"))
 
     # --- hard gate: 生存判定。これが唯一の確実な指標 ---
     if gate and past_gate:
@@ -127,7 +126,9 @@ def evaluate(pred, th, now=None, gate=True):
 
     # --- 中身の有無(空JSONがself-healを永久無効化する穴の検知) ---
     m = collect_metrics(pred, th)
-    if not no_race and m["races"] == 0:
+    # 以前は pred["no_race"] が真なら見逃す作りだったが、その項目を書く処理は無い(番組表が取れない日は
+    # predict_today が note を書くだけ)。全国で開催が無い日は実質無く、取れないこと自体が異常なので、常に見る。
+    if m["races"] == 0:
         crit.append("C3 venues/races が空(番組表の取得またはパースに失敗)")
 
     # --- 生成時刻の遅さ ---

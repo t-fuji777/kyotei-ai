@@ -535,7 +535,7 @@ function bootEnv(o = {}) {
   const ctx = vm.createContext({
     console, URLSearchParams, location, history, document, sessionStorage,
     localStorage: { getItem: (k) => (k === "aritei_start_tab" ? o.startTab || null : null) },
-    navigator: { serviceWorker: { controller: o.controller || null, register() { log.push("register"); }, addEventListener(t, f) { swL[t] = f; } } },
+    navigator: { serviceWorker: { controller: o.controller || null, register() { log.push("register"); return o.registerFails ? Promise.reject(new Error("sw register failed")) : Promise.resolve({}); }, addEventListener(t, f) { swL[t] = f; } } },
     Date: { now: () => clock.t },
     setTimeout: (f, ms) => { timers.push({ f, ms, id: ++tid, cleared: false }); return tid; },
     clearTimeout: (id) => { const t = timers.find((x) => x.id === id); if (t) t.cleared = true; },
@@ -554,6 +554,13 @@ function bootEnv(o = {}) {
     refreshDelays: () => live().filter((t) => t.f.name !== "_pushSyncBg").map((t) => t.ms),
     runRefreshTimers: () => live().filter((t) => t.f.name !== "_pushSyncBg").forEach((t) => t.f()),
   };
+}
+// P0) サービスワーカーを登録できない環境(アプリ内ブラウザ等)でも、起動は最後まで進む。
+//     登録の失敗を受けていないと、Node はここで「受け手の無い失敗」として落ちる
+{
+  const b = bootEnv({ registerFails: true });
+  await sleep(5);
+  check("P0 登録に失敗しても画面は表示される", b.log.includes("register") && b.log.includes("show today"), b.log.join(" ; "));
 }
 // P1) 通知タップで開かれた("./?from=push"): 起動タブの設定に関わらず厳選一覧。取り直しを予約。URL の印は消す
 {
@@ -651,18 +658,27 @@ function loadSw(clientList, o = {}) {
     },
   };
   if (o.openWindow !== false) self.clients.openWindow = async (u) => { actions.push("openWindow " + u); return {}; };
+  const deleted = [];
   const caches = {
     open: async () => ({ put: async (req, res) => { cache.set(req.url, res); }, addAll: async () => {} }),
-    keys: async () => [],
+    keys: async () => o.cacheKeys || [],
+    delete: async (k) => { deleted.push(k); return true; },
     match: async (req, opt) => { matchOpts.push(opt); const u = new URL(req.url); if (opt && opt.ignoreSearch) u.search = ""; return cache.get(u.href); },
   };
   const Request = function (u) { this.url = String(u); };
   vm.runInContext(swSrc, vm.createContext({ self, caches, fetch: (...a) => o.fetch(...a), URL, Request, console }));
-  return { handlers, shown, actions, cache, matchOpts };
+  return { handlers, shown, actions, cache, matchOpts, deleted };
 }
 async function fire(h, ev) { let p; ev.waitUntil = (x) => { p = x; }; h(ev); await p; }
 const mkClient = (url, log, focusFails) => ({ url, focus: async () => { if (focusFails) throw new Error("focus failed"); log.push("focus " + url); }, postMessage: (m) => log.push("message " + JSON.stringify(m) + " -> " + url) });
 const tap = (tag) => ({ notification: { tag: tag || "", close() {} } });
+// W0) 有効化: 消すのは自分の古い版の保存分だけ。同じオリジンの他のアプリの保存分には触らない
+{
+  const cur = swSrc.match(/const CACHE = "(kyotei-ai-v\d+)"/)[1];
+  const { handlers, deleted } = loadSw([], { cacheKeys: ["kyotei-ai-v100", cur, "kinlog-v12", "haru-cache", "kyotei-ai-v176"] });
+  await fire(handlers.activate, {});
+  eq("W0 古い版だけを消す(今の版と他のアプリは残す)", deleted, ["kyotei-ai-v100", "kyotei-ai-v176"]);
+}
 // W1) push: notify.py が送る形。tag があれば通知の tag に使い、badge は付けない
 {
   const { handlers, shown } = loadSw([]);

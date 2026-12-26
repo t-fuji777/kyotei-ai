@@ -15,6 +15,23 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 sys.modules["notify"] = types.SimpleNamespace(notify_events=lambda *a, **k: None)
 import update_all as U
 
+
+class _Plain:
+    """テストがわざと起こした失敗の ::warning:: を、Actions に本物の警告(実行結果の注記)として拾わせない。
+    行頭の :: を崩して出す(tests.yml の注記に、本番の警告と見分けのつかない行が並んでいた)。"""
+
+    def __init__(self, s):
+        self._s = s
+
+    def write(self, t):
+        return self._s.write(t.replace("::warning", ": :warning").replace("::error", ": :error"))
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)
+
+
+sys.stdout = _Plain(sys.stdout)
+
 JST = timezone(timedelta(hours=9))
 YMD = "20261001"
 START = datetime(2026, 10, 1, 12, 0, 0, tzinfo=JST)
