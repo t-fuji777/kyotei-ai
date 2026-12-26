@@ -515,6 +515,58 @@ def test_no_k():
     ok("build_day reports whether the results file was there")
 
 
+def test_withdrawn_boat_rows():
+    """成績の欠場の行(K0 / K1)を読む。以前は読めず、欠場の艇は「結果なし」の行として成績データに入っていた
+    (欠場の行を除く entries_io と、返還を数える update_results が働いていなかった)。実物の行(2026-12-12 下関4R)。"""
+    k = "\n".join([
+        "19KBGN",
+        "   4R       一般\u3000\u3000\u3000\u3000                 H1800m  晴\u3000  風  北\u3000\u3000 2m  波\u3000  2cm",
+        "  着 艇 登番 \u3000選\u3000手\u3000名\u3000\u3000ﾓｰﾀｰ ﾎﾞｰﾄ 展示 進入 ｽﾀｰﾄﾀｲﾐﾝｸ ﾚｰｽﾀｲﾑ 逃げ\u3000\u3000\u3000",
+        "-------------------------------------------------------------------------------",
+        "  01  1 4079 出\u3000畑\u3000\u3000孝\u3000典 57   14  6.73   1    0.17     1.47.4",
+        "  02  5 3730 塩\u3000崎\u3000\u3000優\u3000司 20   63  6.88   4    0.22     1.49.9",
+        "  03  6 5217 藤\u3000原\u3000\u3000碧\u3000生 26   66  6.75   5    0.19     1.51.1",
+        "  04  3 3809 吉\u3000田\u3000\u3000\u3000\u3000光 18   68  6.78   2    0.15     1.52.4",
+        "  05  4 5268 山\u3000本\u3000\u3000幸\u3000也 22   20  6.83   3    0.20      .  . ",
+        "  K1  2 4794 和\u3000田\u3000\u3000拓\u3000也 58   44 K .         K .        .  . ",
+        "",
+        "        単勝     1          130  ",
+        "        3連単   1-5-6        2340  人気     8 ",
+        "19KEND",
+    ])
+    import contextlib, io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        races = C.parse_k(k, "20261212")
+    assert "PARSE_K_DROP" not in buf.getvalue(), buf.getvalue()
+    assert len(races) == 1 and len(races[0]["rows"]) == 6, races
+    wd = [x for x in races[0]["rows"] if x["lane"] == 2][0]
+    assert wd == {"pos": None, "abnormal": "K1", "lane": 2, "toban": 4794, "motor_no": 58, "boat_no": 44,
+                  "ex_time": None, "course": None, "st": None}, wd
+    assert [x["pos"] for x in races[0]["rows"] if x["lane"] != 2] == [1, 2, 3, 4, 5]
+    assert races[0]["pay_3t"] == {"combo": "1-5-6", "amount": 2340}
+    # 欠場でない行は今までの読み方のまま(欠場用の読み方には合わない)
+    assert not C.RE_K_ROW_ABSENT.match(C.zen2han("  05  4 5268 山\u3000本\u3000\u3000幸\u3000也 22   20  6.83   3    0.20      .  . "))
+    assert not C.RE_K_ROW_ABSENT.match(C.zen2han("  F   3 4944 田\u3000代\u3000\u3000達\u3000也 15   25  6.81   3   F0.01      .  . "))
+    assert C.RE_K_ROW_ABSENT.match(C.zen2han("  K0  4 5144 中\u3000尾\u3000\u3000彩\u3000香 47   67 K .         K .        .  . "))
+    ok("withdrawn boats (K0 / K1) are read from the results file")
+
+    # 成績データを読む入口は欠場の行を除く(学習と当日の予測の履歴には入れない)
+    import entries_io as EIO
+    import pandas as _pd
+    rows = [{"date": "20261212", "venue": 19, "race_no": 4, "lane": i, "abnormal": ("K1" if i == 2 else None)}
+            for i in range(1, 7)]
+    saved = (EIO.entries_files, _pd.read_csv)
+    try:
+        EIO.entries_files = lambda: ["entries_2026.csv.gz"]
+        EIO.pd.read_csv = lambda f, dtype=None: _pd.DataFrame(rows)
+        got = EIO.load_entries()
+    finally:
+        EIO.entries_files, EIO.pd.read_csv = saved
+    assert list(got["lane"]) == [1, 3, 4, 5, 6], list(got["lane"])
+    ok("withdrawn rows are left out when the race data is loaded")
+
+
 def test_catchup():
     # 今日 1/3。実績は 12/30 まで。12/31 と 1/1 は予測を公開したのに実績が無い(朝の処理が全滅した想定)。
     # 12/29 は予測ファイルが無い日、12/28 はレースの無い予測。どちらも拾わない。
@@ -551,6 +603,7 @@ if __name__ == "__main__":
     test_do_odds_cancelled()
     test_morning_sweep()
     test_venue_stopped()
+    test_withdrawn_boat_rows()
     test_void_result()
     test_absent_boat_is_recorded()
     test_no_k()

@@ -187,7 +187,9 @@ def main():
         day["prm_n"] = agg["prm_n"]
         day["prm_hit"] = agg["prm_hit"]
         day["prm_pred_sum"] = agg["prm_pred_sum"]
-        day["sen_stake"] = agg["sen_stake"]
+        # 返還になった買い目の分(update_results が成績から数えて sen_refund に残した額)は購入額から引く。
+        # 当日ファイルだけでは、どの艇がフライング・欠場だったかが分からないため
+        day["sen_stake"] = agg["sen_stake"] - (day.get("sen_refund") or 0)
         day["sen_ret"] = agg["sen_ret"]
         day["prm_stake"] = agg["prm_stake"]
         day["prm_ret"] = agg["prm_ret"]

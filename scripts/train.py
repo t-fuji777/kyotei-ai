@@ -279,7 +279,8 @@ def six_row_mask(df: pd.DataFrame, log=print) -> np.ndarray:
     特徴量の計算には全行を渡す(ここで落とさない): 本番の predict_today.load_hist は6行でないレースを
     落とさず(build_hist はそのレースの履歴の値を NaN にするだけ)、現行45列の履歴(r_* / v_* など)も
     全行から数えるので、学習でも同じ入口にしないと6行でないレースが現れた日から学習と当日で別の履歴を
-    見ることになる(設計 原則4)。今の entries は全レース6行で、何も落ちない。"""
+    見ることになる(設計 原則4)。欠場(K0/K1)の艇のいるレースは読み込みの時に5行以下になっていて、
+    ここで行列から外れる(年に約600レース = 全体の約1%)。"""
     n = len(df)
     date = df["date"].astype(str).to_numpy()
     venue = pd.to_numeric(df["venue"], errors="coerce").to_numpy(np.float64)

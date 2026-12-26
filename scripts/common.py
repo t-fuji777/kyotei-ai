@@ -666,6 +666,17 @@ RE_K_ROW = re.compile(
     r"(F?\d\.\d{2}|[FL]\s*\.\d{2}|L\d?|K\d?|\d\.\d{2}|\.)\s*"  # ST
     r"(\d\.\d\d\.\d|\.)?"                         # レースタイム
 )
+# 欠場の艇の行(着順の欄が K0 / K1)。展示タイムとSTの欄が「K .」で、進入コースの欄は空なので、上の RE_K_ROW
+# には合わない。以前はこの行を読めず、欠場の艇は「結果なし」の行として成績データに入っていた(entries_io が
+# K0/K1 の行を除く・update_results が欠場の艇を含む買い目を返還として数える、という作りが働いていなかった。
+# 2021年〜2026-12 で約4,100行。2026-12-27 に読むようにした)。
+RE_K_ROW_ABSENT = re.compile(
+    r"^\s*(K[01])\s+"
+    r"([1-6])\s+(\d{4})\s+"
+    r"(\S+(?:\s{1,6}\S+)*?)\s+"
+    r"(\d{1,3})\s+(\d{1,3})\s+"
+    r"(\d\.\d\d|K\s*\.|\.)"                   # 展示タイム(欠場は「K .」)
+)
 RE_PAY_3T = re.compile(r"3連単\s+(\d)-(\d)-(\d)\s+([\d,]+)")
 RE_PAY_2T = re.compile(r"2連単\s+(\d)-(\d)\s+([\d,]+)")
 RE_PAY_3F = re.compile(r"3連複\s+(\d)[-=](\d)[-=](\d)\s+([\d,]+)")
@@ -724,6 +735,17 @@ def parse_k(text: str, ymd: str):
                         "course": int(rm.group(8)),
                         "st": _st_to_float(rm.group(9)),
                     })
+                else:
+                    ra = RE_K_ROW_ABSENT.match(ln)
+                    if ra:
+                        ex = ra.group(7)
+                        rows.append({
+                            "pos": None, "abnormal": ra.group(1),
+                            "lane": int(ra.group(2)), "toban": int(ra.group(3)),
+                            "motor_no": int(ra.group(5)), "boat_no": int(ra.group(6)),
+                            "ex_time": float(ex) if re.fullmatch(r"\d\.\d\d", ex) else None,
+                            "course": None, "st": None,
+                        })
                 if len(rows) == 6:
                     break
             if len(rows) < 6:

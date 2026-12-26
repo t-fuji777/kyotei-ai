@@ -139,6 +139,8 @@ def evaluate(ymd: str, day_df: pd.DataFrame):
            "sen_pred_sum": 0.0, "top5_pred_sum": 0.0,
            "prm_n": 0, "prm_hit": 0, "prm_pred_sum": 0.0,
            "sen_stake": 0, "sen_ret": 0, "prm_stake": 0, "prm_ret": 0,
+           # 厳選の買い目のうち返還になった分(円)。sen_stake はこれを引いた後の額(下の説明)
+           "sen_refund": 0,
            # 的中したのに購入額を下回った回数(recompute_sengen.pyと同一定義)
            "sen_hitloss": 0, "prm_hitloss": 0,
            # 当日予測バッジ別の全R実績(注目=att/様子見=yos)。T-15打刻のrace["att"]が
@@ -191,12 +193,20 @@ def evaluate(ymd: str, day_df: pd.DataFrame):
             if is_tk:
                 day["sen_n"] += 1
                 day["sen_pred_sum"] += top3p
-                # 竹プランROI: 1レース300円投資、的中時はpay3t(100円あたり払戻)を回収
-                day["sen_stake"] += 300
-                if act in (sengen_picks(r) if "tk" in r else picks[:3]):
+                # 竹プランROI: 1レース300円投資、的中時はpay3t(100円あたり払戻)を回収。
+                # フライング・出遅れ・欠場の艇を含む買い目は返還されるので、その分は購入額に数えない
+                # (全Rの stake5 と同じ扱い。以前は返還分も 300円のうちに数えていて、2026-10〜12 の
+                # 7レース・1,700円ぶん、厳選の回収率を低く出していた。2026-12-27 に直した)。
+                # 返還した額は sen_refund に残す(recompute_sengen.py が数え直す時に引き継ぐ)。
+                _sp = sengen_picks(r) if "tk" in r else picks[:3]
+                _ab = abnormal_lanes.get(key, set())
+                _ref = 100 * sum(1 for c in _sp[:3] if any(int(n) in _ab for n in c.split("-")))
+                day["sen_stake"] += 300 - _ref
+                day["sen_refund"] += _ref
+                if act in _sp:
                     day["sen_hit"] += 1
                     day["sen_ret"] += pays.get(key, 0)
-                    if pays.get(key, 0) < 300:
+                    if pays.get(key, 0) < 300 - _ref:
                         day["sen_hitloss"] += 1
             if "mt" in r:
                 is_mt = bool(r["mt"])

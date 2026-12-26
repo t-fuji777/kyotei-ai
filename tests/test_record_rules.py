@@ -113,6 +113,42 @@ def test_evaluate_applies_both_rules():
         assert agg[k] == day[k], (k, agg[k], day[k])
 
 
+def test_refunded_picks_are_not_counted_as_stake():
+    """フライング・欠場の艇を含む買い目は返還。厳選の購入額にも全Rの購入額にも数えない。失格(S)は返還なし。"""
+    races = [race(5, P, tk=1, os={c: 5.0 for c in P[:4]}),     # 1号艇がフライング → 上位3点とも返還
+             race(6, P, tk=1, os={c: 5.0 for c in P[:4]}),     # 4号艇が欠場 → 上位3点には無い(返還なし)
+             race(7, P, tk=1, os={c: 5.0 for c in P[:4]}),     # 3号艇が失格 → 返還なし
+             race(8, P, tk=1, os={c: 5.0 for c in P[:4]})]     # 3号艇が欠場 → 上位3点とも返還
+    results = {5: ("2-4-3", 850), 6: ("1-2-3", 1230), 7: ("1-2-4", 900), 8: ("1-2-4", 700)}
+    rows = day_rows(results)
+
+    def mark(no, lane, code):
+        m = (rows["race_no"] == no) & (rows["lane"] == lane)
+        rows.loc[m, "pos"] = float("nan")
+        rows.loc[m, "abnormal"] = code
+    mark(5, 1, "F"); mark(6, 4, "K0"); mark(7, 3, "S1"); mark(8, 3, "K1")
+    tmp = Path(tempfile.mkdtemp())
+    d = tmp / "docs" / "predictions"
+    d.mkdir(parents=True)
+    (d / f"{YMD}.json").write_text(json.dumps({"date": YMD, "venues": [{"code": 1, "name": "t", "races": races}]},
+                                              ensure_ascii=False), encoding="utf-8")
+    saved = UR.ROOT
+    UR.ROOT = tmp
+    try:
+        day = UR.evaluate(YMD, rows)
+    finally:
+        UR.ROOT = saved
+    assert day["sen_n"] == 4 and day["sen_hit"] == 1, (day["sen_n"], day["sen_hit"])
+    assert day["sen_refund"] == 300 + 0 + 0 + 300, day["sen_refund"]
+    assert day["sen_stake"] == 1200 - 600 and day["sen_ret"] == 1230, (day["sen_stake"], day["sen_ret"])
+    # 全R(上位5点 = 1-2-3 1-3-2 2-1-3 1-2-4 1-4-2): 5R は5点とも返還、6R は 1-2-4・1-4-2 が返還、
+    # 7R は返還なし、8R は 1-2-3・1-3-2・2-1-3 が返還
+    assert day["stake5"] == 0 + 300 + 500 + 200, day["stake5"]
+    # recompute_sengen は当日ファイルだけで数え直すので、返還の額は日の行から引き継ぐ
+    agg = RS.recompute_day(with_results(races, results), YMD)
+    assert agg["sen_stake"] == 1200 and agg["sen_stake"] - day["sen_refund"] == day["sen_stake"]
+
+
 def test_unstamped_races_count_only_before_the_stamping_era():
     """打刻の無いレースを後から条件に当てはめて数えるのは、打刻の方式を始める前の日(〜8/3)だけ。
     8/4 以降は、打刻が無い=誰にも確定を知らせていないレースなので、厳選の実績に数えない
