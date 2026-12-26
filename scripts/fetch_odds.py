@@ -132,13 +132,16 @@ def fetch_t3(ymd: str, jcd: int, rno: int) -> dict | None:
     """Lightweight: fetch ONLY the trifecta (odds3t) page and return its t3 dict.
     Avoids the heavy 5-page sweep, so it is far faster and much less likely to be
     throttled/soft-blocked by boatrace.jp from GitHub Actions IPs. Used by the
-    odds-only updater to keep buy-list odds populated reliably."""
+    odds-only updater to keep buy-list odds populated reliably.
+    戻り値は3通り(2026-12-26 から区別する): 取得に失敗 = None / ページは開けたが3連単のオッズが
+    1つも載っていない = {}(発売前、または中止・打ち切りで発売が無い)/ 載っている = {買い目: 倍率}。
+    以前は {} も None で返しており、呼び出し側が「通信の失敗」と「発売が無い」を見分けられなかった。"""
     try:
         h = _get("odds3t", ymd, jcd, rno)
     except Exception as e:
         print(f"t3 {jcd}-{rno}R: not available ({e})")
         return None
-    return _parse_tri(h, 100, 130, "-") or None
+    return _parse_tri(h, 100, 130, "-") or {}
 
 
 def fetch_odds(ymd: str, jcd: int, rno: int) -> dict | None:

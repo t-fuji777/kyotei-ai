@@ -34,6 +34,7 @@ ODDS_MAX_PER_RUN = 8   # keep small so the whole run finishes in time
 # ---- morning provisional odds config ----
 MORNING_ODDS_MAX_PER_RUN = 12       # lightweight t3-only sweep, far-out races
 MORNING_ODDS_FROM_HHMM = (7, 45)    # advance (zen-uri) odds appear ~7:45 JST
+MORNING_EMPTY_SKIP = 2              # 同じ会場で「オッズが載っていない」がこの回数続いたら、その回は残りを飛ばす
 SENGEN_REFETCH_MIN = 10             # re-fetch sengen/premier candidates within N min of deadline (final odds check)
 # 締切10分前の本オッズ取り直しの対象(top4p のしきい値)。世代1は 0.36: 厳選(top3p>=0.36)の候補は
 # top4p>=0.36 の部分集合なので、この1つで竹・松(終売)の両方を覆っていた。
@@ -228,12 +229,26 @@ def _make_refresher(ymd, fresh=None):
                 r["odds"]["jt"] = got[1]
             return
         t3 = fetch_t3(ymd, v["code"], r["no"])
-        if not t3:
-            # 取れなかった時は保存済みのオッズで判定する(jt が付かないので、後から見分けられる)。
+        if t3 is None:
+            # 通信の失敗で取れなかった時は保存済みのオッズで判定する(jt が付かないので、後から見分けられる)。
             print(f"  judge-odds {v['code']}-{r['no']}R: not available, judging with stored odds", flush=True)
             return
+        if not t3:
+            # 空だった時は、少し待ってもう1回だけ確かめる(一時的に空のページが返った時に、発売中の
+            # レースを見送りにしない)。2回目も空、または取れなければ「発売が無い」として扱う。
+            time.sleep(2)
+            t3 = fetch_t3(ymd, v["code"], r["no"]) or {}
         fresh[key] = (time.monotonic(), datetime.now(JST).strftime("%H:%M:%S"))
-        _record_board(ymd, v, r, t3, "judge")   # 判定直前の板を全120通り残す(当日ファイルには買い目の分だけ)
+        if not t3:
+            # ページは開けたのに3連単のオッズが1つも載っていない = 締切15分前なのに発売されていない
+            # (中止・打ち切り)。以前はここも「取れなかった」扱いで保存済みのオッズ(朝の板など)で判定し、
+            # 中止が決まった会場のレースを厳選として確定・通知していた(2026-10-06〜12-25 に5件:
+            # 11/18 若松8R、11/28 徳山11R・大村7R、12/25 大村7R・10R。いずれも前のレースが既に中止)。
+            # 下の置き換えで判定用のオッズが空になり、stamp_plans が「オッズ未取得」で成立させない。
+            print(f"  judge-odds {v['code']}-{r['no']}R: no odds on the board (not on sale); not confirming",
+                  flush=True)
+        else:
+            _record_board(ymd, v, r, t3, "judge")   # 判定直前の板を全120通り残す(当日ファイルには買い目の分だけ)
         combos = [p["c"] for p in (r.get("picks") or [])]
         ex = r.get("odds") or {}
         # 取り直した板だけで置き換える。古い板の値を残すと、今は売られていない買い目(欠場など)を
@@ -243,7 +258,8 @@ def _make_refresher(ymd, fresh=None):
             ex["axis"]["t3"] = t3.get(combos[0])
         ex["jt"] = fresh[key][1]   # 判定に使う板を取得した時刻
         r["odds"] = ex
-        print(f"  judge-odds {v['code']}-{r['no']}R: refreshed t3={len(ex['t3'])}", flush=True)
+        if t3:
+            print(f"  judge-odds {v['code']}-{r['no']}R: refreshed t3={len(ex['t3'])}", flush=True)
 
     return refresh
 
@@ -418,6 +434,13 @@ def _has_odds(r):
     return len(t3) > 0
 
 
+def _venue_stopped(v) -> bool:
+    """この会場に、結果が「中止」になったレースが1つでもあるか。中止はたいてい「以降のレースを
+    打ち切り」なので、まだ締切を迎えていない後続のレースも発売が無いことが多い。オッズ取得の
+    順番を後ろへ回す目印に使う(判定には使わない。厳選の判定は判定直前の板そのもので決める)。"""
+    return any((r.get("result") or {}).get("status") == "中止" for r in v.get("races") or [])
+
+
 def do_odds(pred, now, ymd, tick=None) -> int:
     # Fetch odds for EVERY race that doesn't yet have them, regardless of whether
     # the race has finished -- boatrace keeps the odds page up for the whole day,
@@ -426,9 +449,17 @@ def do_odds(pred, now, ymd, tick=None) -> int:
     # that already have odds stored (provisional ones are re-fetched once after deadline, then marked final).
     targets = []
     for v in pred["venues"]:
+        stopped = _venue_stopped(v)
         for r in v["races"]:
             o = r.get("odds") or {}
             if o.get("final"):
+                continue
+            # 中止になったレースは発売が無いので、もう取りに行かない。以前は「オッズ無し、または朝の
+            # 暫定のまま」の中止レースがその日の最後まで対象に残り、候補(top4p がしきい値以上)だと
+            # これから締切を迎える全レースより先に並んで、1回8件の枠を毎回食っていた
+            # (2026-11-28: 中止42件のうち11件が居座り、16時以降は締切前の板が1時間に2〜5件しか
+            # 取れなかった。12/25 の夕方は8枠のうち5枠、12/26 は毎回2枠)。
+            if (r.get("result") or {}).get("status") == "中止":
                 continue
             # 結果が付いていても、t3が未取得 or 暫定(prov)のままなら暫定オッズ放置に
             # ならないよう取得対象に残す。確定t3(prov無し)が既にあればここでスキップ
@@ -455,12 +486,14 @@ def do_odds(pred, now, ymd, tick=None) -> int:
             # too early: more than ODDS_BEFORE_MAX minutes before deadline
             if mins > ODDS_BEFORE_MAX:
                 continue
-            targets.append((_p4 < _p4_min, mins, v["code"], r["no"]))
+            targets.append((stopped, _p4 < _p4_min, mins, v["code"], r["no"]))
     if not targets:
         print("no races need odds")
         return 0
-    targets.sort(key=lambda t: (t[0], t[1] < 0, abs(t[1])))
-    targets = [(c, n) for _, _, c, n in targets[:ODDS_MAX_PER_RUN]]
+    # 並べ方: 中止が出ている会場のレースは最後(まだ結果が付いていない後続のレースも、たいてい
+    # 発売が無い。枠が余った時だけ取りに行く)→ 候補が先 → 締切前が先 → 締切に近い順。
+    targets.sort(key=lambda t: (t[0], t[1], t[2] < 0, abs(t[2])))
+    targets = [(c, n) for _, _, _, c, n in targets[:ODDS_MAX_PER_RUN]]
     print(f"odds targets ({len(targets)}): {targets}",
           flush=True)
     n = 0
@@ -510,6 +543,10 @@ def do_morning_odds(pred, now, ymd, tick=None) -> int:
         return 0
     targets = []
     for v in pred["venues"]:
+        # 中止が出ている会場は朝の一巡から外す(発売が無い。発売が続いているレースがあれば、
+        # 締切60分前からの do_odds が拾う)。
+        if _venue_stopped(v):
+            continue
         for r in v["races"]:
             if (r.get("odds") or {}).get("t3") or r.get("result"):
                 continue
@@ -519,19 +556,36 @@ def do_morning_odds(pred, now, ymd, tick=None) -> int:
             targets.append((v["code"], r["no"]))
     if not targets:
         return 0
-    targets = targets[:MORNING_ODDS_MAX_PER_RUN]
-    print(f"morning odds targets ({len(targets)}): {targets}", flush=True)
+    # 1回の実行で取りに行くのは MORNING_ODDS_MAX_PER_RUN 件まで。以前は対象の先頭12件をそのまま
+    # 取りに行っていたので、終日中止の会場(12レースとも発売が無い)が先頭に来ると、そのレースが
+    # 締切を過ぎて「中止」の結果が付くまで毎回12枠を使い切り、後ろの会場の朝のオッズが何時間も
+    # 取れなかった(2026-10-21: 2番目の江戸川が終日中止で、7:50 の次に朝の板が取れたのは 10:32。
+    # 11/20 も同じ形。平常の日は1時間に36件・正午までに一巡する)。
+    # 同じ会場で「ページは開けたがオッズが載っていない」が MORNING_EMPTY_SKIP 回続いたら、
+    # その会場の残りはこの回では飛ばして、枠を後ろの会場へ回す。
+    print(f"morning odds targets: {len(targets)} waiting, up to {MORNING_ODDS_MAX_PER_RUN} this run", flush=True)
+    wanted = set(targets)
     n = 0
+    tried = 0
     for v in pred["venues"]:
+        empty = 0
         for r in v["races"]:
-            if (v["code"], r["no"]) not in targets:
+            if (v["code"], r["no"]) not in wanted:
                 continue
+            if tried >= MORNING_ODDS_MAX_PER_RUN:
+                return n
+            if empty >= MORNING_EMPTY_SKIP:
+                break
+            tried += 1
             if tick:
                 tick()
             t3 = fetch_t3(ymd, v["code"], r["no"])
             time.sleep(0.3)
             if not t3:
+                if t3 is not None:
+                    empty += 1   # ページは開けたがオッズが無い(通信の失敗 None は数えない)
                 continue
+            empty = 0
             _record_board(ymd, v, r, t3, "morning")   # 朝の暫定の板を全120通り残す
             ex = r.get("odds", {})
             ex.update(_axis_from_odds(r, {"t3": t3}))
@@ -699,6 +753,12 @@ def main():
     ymd = now.strftime("%Y%m%d")
     results_only = "--results-only" in sys.argv
     _carryover(now)
+    # 過去3日ぶんの取りこぼし回収(最大150件の取得)に時間がかかった時、開始時刻のまま打刻すると
+    # 「締切を過ぎているのに締切前の確定」として数えてしまう。時計を取り直す(日付が変わっていたら
+    # 当日ファイルと食い違うので、開始時刻のまま進む)。
+    _now2 = datetime.now(JST)
+    if _now2.strftime("%Y%m%d") == ymd:
+        now = _now2
     path = ROOT / "docs" / "predictions" / f"{ymd}.json"
     if not path.exists():
         print("no prediction file for today")

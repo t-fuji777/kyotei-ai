@@ -109,6 +109,10 @@ jobs:
         id: year_boundary
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: python tests/test_year_boundary.py
+      - name: test_blocked_and_cancelled (拒否された実行機の交代、中止の会場、結果の取り込み漏れ)
+        id: blocked_and_cancelled
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: python tests/test_blocked_and_cancelled.py
       - name: test_workflows_gen2 (ワークフロー yml の形)
         id: workflows_gen2
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
@@ -158,6 +162,7 @@ jobs:
             test_fetch_before=${{ steps.fetch_before.outcome }}
             test_features_rookie=${{ steps.features_rookie.outcome }}
             test_year_boundary=${{ steps.year_boundary.outcome }}
+            test_blocked_and_cancelled=${{ steps.blocked_and_cancelled.outcome }}
             test_workflows_gen2=${{ steps.workflows_gen2.outcome }}
             test_notify_push=${{ steps.notify_push.outcome }}
             test_model_store=${{ steps.model_store.outcome }}

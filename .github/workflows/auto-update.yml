@@ -1,6 +1,11 @@
 name: auto-update
 on:
   workflow_dispatch:
+    inputs:
+      hops:
+        description: "拒否(403)された実行機からの交代が何回続いているか。ループが自分で渡す数なので、手動で動かす時は 0 のまま"
+        required: false
+        default: "0"
   schedule:
     # 毎時0分・30分はGitHub Actionsの混雑ピークでschedule欠落が起きやすい
     # (公式ドキュメントも正時を避けるよう推奨)。7分・37分へずらして欠落確率を下げる。
@@ -43,9 +48,47 @@ jobs:
           NOTIFY_CHAT_ID: ${{ secrets.NOTIFY_CHAT_ID }}
           PUSH_SUBS_URL: ${{ vars.PUSH_SUBS_URL }}
           VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          BLOCK_HOPS: ${{ github.event.inputs.hops }}
         run: |
           git config user.name github-actions
           git config user.email github-actions@github.com
+          # 取得の成否の数を書き出す先(scripts/common.http_get が数え、scripts/block_watch.py が読む)。
+          export FETCH_STAT_FILE="${RUNNER_TEMP:-/tmp}/fetch_stat.jsonl"
+          : > "$FETCH_STAT_FILE"
+          HOPS=$(printf '%s' "${BLOCK_HOPS:-0}" | tr -cd '0-9' | cut -c1-2)
+          HOPS=$((10#${HOPS:-0}))
+          BLOCK_GIVEUP=0
+          BLOCK_SKIP_UNTIL=0
+          # この実行機が boatrace.jp から拒否(403)されていたら、5時間の引き継ぎを待たずに後継へ交代する。
+          # 実行機は回ごとに別のサーバーで、まれに丸ごと拒否されるものに当たる(2026-12-12・12-26 の朝は
+          # 7:00 から約3時間、結果・オッズ・展示が1件も取れなかった。次の実行機に替わった瞬間に直った)。
+          # 判定は scripts/block_watch.py(終了コード 3 = 拒否)。交代が続く時は間隔を空け、6回で打ち切って
+          # この回のまま続ける(取得元が GitHub の実行機を全て拒否している時に、起動を繰り返さないため)。
+          # 後継を用意できなかった時も、この回のまま続ける(ループを無人にしない)。
+          check_block() {
+            [ "$BLOCK_GIVEUP" -eq 0 ] || return 0
+            [ "$(date +%s)" -ge "$BLOCK_SKIP_UNTIL" ] || return 0
+            local rc=0 out wait=0
+            python scripts/block_watch.py || rc=$?
+            [ "$rc" -eq 3 ] || return 0
+            if [ "$HOPS" -ge 6 ]; then
+              echo "::warning title=実行機が取得元から拒否されている::交代を6回続けても直らないため、この回のまま続ける(結果・オッズ・展示が取れていない可能性が高い)"
+              BLOCK_GIVEUP=1
+              return 0
+            fi
+            if [ "$HOPS" -ge 2 ]; then wait=$(( (HOPS - 1) * 300 )); fi
+            if [ "$wait" -gt 1200 ]; then wait=1200; fi
+            echo "::warning title=実行機が取得元から拒否されている::この実行機は boatrace.jp から 403 で拒否されている。後継へ交代する(交代 $((HOPS + 1)) 回目、待ち ${wait} 秒)"
+            if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+            out=$(bash scripts/ensure_loop.sh --handoff "$((HOPS + 1))" 2>&1 || true)
+            echo "$out"
+            if echo "$out" | grep -q -e "auto-update を起動した" -e "待機中の回が"; then
+              echo "blocked runner, exit for handoff"
+              exit 0
+            fi
+            echo "後継を用意できなかった。この回のまま続ける(10分後にもう一度確かめる)"
+            BLOCK_SKIP_UNTIL=$(( $(date +%s) + 600 ))
+          }
           commit_push() {
             git add docs/predictions
             # 3連単の板の記録(scripts/boards.py が update_all から data/boards/YYYYMMDD.jsonl に追記)も
@@ -162,6 +205,7 @@ jobs:
             python scripts/predict_today.py --live-window || true
             python scripts/update_all.py --results-only || true
             commit_push "auto results"
+            check_block
             NOW=$(date +%s)
             if [ $(( NOW - HEAVY_AT )) -ge 600 ]; then
               # 重い周回のupdate_all(full)は内部で打刻も行うため、その直前にも展示反映の
@@ -176,6 +220,7 @@ jobs:
               python scripts/update_all.py --results-only || true
               commit_push "auto update"
               HEAVY_AT=$(date +%s)
+              check_block
             fi
             E=$(( $(date +%s) - START ))
             # 5時間で後継へ引き継ぐ。以前は次のschedule着弾を待つだけで、着弾が遅い日は

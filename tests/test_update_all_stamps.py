@@ -84,6 +84,8 @@ def run(races, argv, fetched_odds=None, env_workflow=None, break_stamps=False, s
         o = (fetched_t3 or {}).get(rno)
         if isinstance(o, Exception):
             raise o
+        if o == "EMPTY":      # ページは開けたが3連単のオッズが1つも載っていない(発売が無い)
+            return {}
         return dict(o) if o else None
 
     def f_none(*a):
@@ -431,4 +433,27 @@ assert R[6].get("tk") == 0 and "qc" not in R[6] and "rs" not in R[6] and R[6].ge
 assert R[7].get("tk") == 1 and R[7].get("qc") == 1 and R[7].get("g") == 2, R[7]
 assert t3s(calls["log"]) == ["t3:5", "t3:7"], "世代2の 0.40 は候補でないので、判定直前の取り直しもしない"
 print("10 ok: each race is judged with its own generation's thresholds")
+
+# 11) 判定の直前の板が「開けたが空」(締切15分前なのに発売が無い = 中止・打ち切り)なら、保存済みのオッズ
+#     (朝の板など)では確定させない。2026-12-25 大村10R: 前のレースが中止の会場で、12:14 の朝の板のまま
+#     19:37 に厳選として確定・通知していた。通信の失敗(None)とは区別する(9d: その時は保存済みで判定)。
+START = datetime(2026, 10, 1, 12, 0, 0, tzinfo=JST)
+got = []
+R, out, calls = run([race(5, "12:14", HIGH)], ["--results-only"], fetched_t3={5: "EMPTY"}, switches=ON,
+                    notify=lambda pred_, ymd_: got.append([r.get("tk") for r in pred_["venues"][0]["races"]]))
+assert R[5].get("tk") == 0 and R[5].get("rs") == "オッズ未取得", (R[5].get("tk"), R[5].get("rs"))
+assert R[5]["odds"]["t3"] == {} and R[5]["odds"].get("jt"), R[5]["odds"]
+assert set(R[5]["os"].values()) == {None} and "pr" not in R[5], R[5].get("os")
+assert t3s(calls["log"]) == ["t3:5", "t3:5"], "空だった時は1回だけ確かめ直す"
+assert calls["publish"] == 0 and all(1 not in tks for tks in got), "確定の公開・通知はしない"
+print("11a ok: an empty board at judge time (race not on sale) is never confirmed on stale odds")
+
+# 11b) 1回目だけ空で、確かめ直したら載っていた → その板で判定する(一時的な空ページで見送りにしない)
+seq = iter(["EMPTY", HIGH])
+class _Seq(dict):
+    def get(self, k, d=None):
+        return next(seq)
+R, out, calls = run([race(5, "12:14", LOW)], ["--results-only"], fetched_t3=_Seq({5: 1}), switches=ON)
+assert R[5].get("tk") == 1 and R[5]["os"]["1-2-3"] == 9.9 and R[5]["odds"].get("jt"), R[5]
+print("11b ok: a single empty page is re-checked once before giving up")
 print("ALL OK")

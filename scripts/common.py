@@ -1,10 +1,13 @@
 # -*- coding: utf-8 -*-
 """共通モジュール: 会場定義, ダウンロード, B(番組表)/K(競走成績)パーサ"""
+import atexit
 import io
+import json
 import os
 import re
 import time
 import unicodedata
+import urllib.error
 import urllib.request
 
 VENUES = {
@@ -447,6 +450,35 @@ except Exception:
     _SESS = None
 
 
+# ---- 取得の成否の数(2026-12-26) ----
+# GitHub の実行機は回ごとに別のサーバーで、まれに boatrace.jp / mbrace.or.jp から丸ごと拒否(403)される
+# 実行機に当たる(2026-12-12・12-26 の朝。7:00 から5時間の引き継ぎまで、結果・オッズ・展示が1件も
+# 取れなかった。次の実行機に替わった瞬間に直っている)。取得の関数は失敗を「未公開」と同じ扱いで握るので、
+# 呼び出し側からは見分けられない。ここで http_get の成否を数え、終了時に FETCH_STAT_FILE(環境変数。
+# 開催中ループだけが設定する)へ1行足す。scripts/block_watch.py がそれを読み、拒否されている実行機だと
+# 分かったらループが後継へ交代する。環境変数が無い時は何も書かない(数えるだけ)。
+HTTP_STAT = {"ok": 0, "forbidden": 0, "err": 0}
+
+
+def _is_forbidden(e) -> bool:
+    return (getattr(e, "code", None) == 403
+            or getattr(getattr(e, "response", None), "status_code", None) == 403)
+
+
+def _dump_http_stat() -> None:
+    path = os.environ.get("FETCH_STAT_FILE")
+    if not path or not any(HTTP_STAT.values()):
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(HTTP_STAT) + "\n")
+    except Exception:
+        pass
+
+
+atexit.register(_dump_http_stat)
+
+
 def http_get(url: str, timeout=12, retries=2, sleep=1.0) -> bytes:
     last = None
     for i in range(retries):
@@ -456,17 +488,22 @@ def http_get(url: str, timeout=12, retries=2, sleep=1.0) -> bytes:
                 if r.status_code == 404:
                     raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
                 r.raise_for_status()
+                HTTP_STAT["ok"] += 1
                 return r.content
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=timeout) as r:
-                return r.read()
+                data = r.read()
+            HTTP_STAT["ok"] += 1
+            return data
         except urllib.error.HTTPError as e:
             if e.code == 404:
+                HTTP_STAT["ok"] += 1   # 404 は「届いたが無い」。サイトには届いている
                 raise
             last = e
         except Exception as e:
             last = e
         time.sleep(sleep * (i + 1))
+    HTTP_STAT["forbidden" if _is_forbidden(last) else "err"] += 1
     raise last
 
 

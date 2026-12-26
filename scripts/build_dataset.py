@@ -64,7 +64,11 @@ def build_day(ymd: str) -> pd.DataFrame | None:
             })
     if not rows:
         return None
-    return pd.DataFrame(rows, columns=ENTRY_COLS)
+    df = pd.DataFrame(rows, columns=ENTRY_COLS)
+    # 成績(K)が取れたかを呼び出し側へ伝える。番組表(B)だけ有って K がまだ公開されていない(404)時、
+    # 表は全レース「結果なし」になる。update_results はこれを見て、その日を書き込まずにやり直しへ回す。
+    df.attrs["has_k"] = ktxt is not None
+    return df
 
 
 def save_year(df_new: pd.DataFrame, year: str):

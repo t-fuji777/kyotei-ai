@@ -250,19 +250,48 @@ def evaluate(ymd: str, day_df: pd.DataFrame):
     return day
 
 
-def main():
-    yesterday = (datetime.now(JST) - timedelta(days=1)).strftime("%Y%m%d")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--date", default=yesterday)
-    ap.add_argument("--skip-dataset", action="store_true")
-    a = ap.parse_args()
-    ymd = a.date
+# 既定(--date なし)の実行で、前日より前の何日ぶんまで「取り込み漏れ」を探して埋めるか。
+CATCHUP_DAYS = 7
 
+
+def _missed_days(yesterday: str) -> list:
+    """前日より前の CATCHUP_DAYS 日のうち、予測は公開したのに実績(accuracy.json)に日の行が無い日を
+    古い順に返す。朝の処理は前日ぶんしか取り込まないので、その日の全ての回が失敗すると(成績ファイルの
+    公開遅れ、取得元の障害など)、その日は成績データにも的中実績にも永久に入らなかった(2026-12-26 の
+    点検で見つけた穴。発生はしていない)。次の日以降の朝がここで拾う。"""
+    try:
+        acc = json.loads((ROOT / "docs" / "accuracy.json").read_text())
+        have = {d.get("date") for d in acc.get("days") or []}
+    except Exception:
+        return []   # 実績が読めない時は埋めに行かない(前日ぶんの処理が同じ失敗を知らせる)
+    base = datetime.strptime(yesterday, "%Y%m%d")
+    out = []
+    for back in range(CATCHUP_DAYS, 0, -1):
+        d = (base - timedelta(days=back)).strftime("%Y%m%d")
+        if d in have:
+            continue
+        try:
+            pred = json.loads((ROOT / "docs" / "predictions" / f"{d}.json").read_text())
+        except Exception:
+            continue
+        if any(v.get("races") for v in pred.get("venues") or []):
+            out.append(d)
+    return out
+
+
+def process_day(ymd: str, skip_dataset: bool = False) -> str:
+    """1日ぶんを成績データと的中実績へ反映する。戻り値: "ok" / "none"(開催なし) / "no_k"(成績が未公開)。"""
     df = build_day(ymd)
     if df is None:
         print(f"{ymd}: no data (no races held)")
-        return
-    if not a.skip_dataset:
+        return "none"
+    if not df.attrs.get("has_k", True):
+        # 番組表だけ有って成績がまだ無い。以前はこのまま書き込み、成績データに「全レース結果なし」の行を、
+        # 的中実績に「0レース」の日を足していた。daily_gate は日の行が有れば反映済みと見るので、
+        # その日は後の回でもやり直されなかった。書き込まずに戻る(呼び出し側がやり直しへ回す)。
+        print(f"{ymd}: 成績(K)がまだ公開されていない。この日は書き込まない")
+        return "no_k"
+    if not skip_dataset:
         save_year(df, ymd[:4])
 
     day = evaluate(ymd, df)
@@ -288,6 +317,30 @@ def main():
         acc["total"] = t
         _atomic_write_text(acc_path, json.dumps(acc, ensure_ascii=False))
         print("accuracy:", json.dumps(day, ensure_ascii=False))
+    return "ok"
+
+
+def main():
+    yesterday = (datetime.now(JST) - timedelta(days=1)).strftime("%Y%m%d")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--date", default=None)
+    ap.add_argument("--skip-dataset", action="store_true")
+    a = ap.parse_args()
+
+    if a.date is None:
+        # 取り込み漏れの日を先に埋める(古い順)。失敗しても前日ぶんの処理は行う。
+        for d in _missed_days(yesterday):
+            print(f"::warning::{d} の結果が実績に入っていなかった。取り込み直す")
+            try:
+                process_day(d, a.skip_dataset)
+            except Exception as e:
+                print(f"::warning::{d} の取り込み直しに失敗した({type(e).__name__}: {e})。次の回がもう一度試す")
+
+    ymd = a.date or yesterday
+    if process_day(ymd, a.skip_dataset) == "no_k":
+        # 終了コードを非0にして、この手順の失敗として残す(daily は continue-on-error で先へ進み、
+        # daily_gate が「前日の結果が実績に未反映」と見て次の回がやり直す)。
+        sys.exit(2)
 
 
 if __name__ == "__main__":

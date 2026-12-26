@@ -12,10 +12,14 @@
 #   bash scripts/ensure_loop.sh            動いている(待機中を含む)回が無ければ起動
 #   bash scripts/ensure_loop.sh --handoff  ループ自身が5時間キャップで終わる直前に呼ぶ。
 #                                          自分以外に待機中の回が無ければ後継を起動
+#   bash scripts/ensure_loop.sh --handoff N  拒否(403)された実行機からの交代(2026-12-26)。N は交代が
+#                                          何回続いているか。後継へ hops=N として渡す(後継がまた拒否
+#                                          された時に、交代の間隔を空ける・上限で止めるための数)
 # 同時実行はワークフロー側の concurrency(group: auto-update)が防ぐ。起動した回は
 # 実行中の回が終わるまで待機し、終わり次第走り出す。失敗しても呼び出し元は止めない。
 set -u
 MODE="${1:-}"
+HOPS=$(printf '%s' "${2:-}" | tr -cd '0-9' | cut -c1-2)
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY が未設定}"
 HM=$(( 10#$(TZ=Asia/Tokyo date +%H) * 60 + 10#$(TZ=Asia/Tokyo date +%M) ))
 # ループは5:00より前と23:30以降は即終了する。終了間際(23:00以降)の起動も意味が無い。
@@ -33,8 +37,10 @@ if [ "$OTHERS" -gt 0 ]; then
   echo "ensure_loop: 稼働中または待機中の回が ${OTHERS} 件あるため起動しない"
   exit 0
 fi
-if gh workflow run auto-update.yml --repo "$REPO" --ref main; then
-  echo "ensure_loop: auto-update を起動した(${MODE:-通常})"
+HOPS_ARGS=()
+if [ -n "$HOPS" ]; then HOPS_ARGS=(-f "hops=$HOPS"); fi
+if gh workflow run auto-update.yml --repo "$REPO" --ref main ${HOPS_ARGS[@]+"${HOPS_ARGS[@]}"}; then
+  echo "ensure_loop: auto-update を起動した(${MODE:-通常}${HOPS:+ hops=$HOPS})"
   echo "started=true" >> "${GITHUB_OUTPUT:-/dev/null}"
 else
   echo "ensure_loop: 起動に失敗した"

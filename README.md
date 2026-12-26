@@ -86,6 +86,7 @@
 - `scripts/update_all.py` 開催中の周回の本体(オッズ・打刻・結果・板の記録)。`scripts/fetch_odds.py` `scripts/fetch_result.py` `scripts/fetch_beforeinfo.py` `scripts/boards.py` `scripts/merge_dayfile.py` `scripts/publish_stamps.sh` を使う
 - `scripts/notify.py` 厳選の確定と結果のプッシュ通知
 - `scripts/daily_gate.py` daily の同日再実行を省く判定 / `scripts/ensure_loop.sh` 開催中の周回が動いていなければ起動
+- `scripts/block_watch.py` 開催中の周回の実行機が boatrace.jp から拒否(403)されていないかの判定。拒否されていたら周回は5時間の引き継ぎを待たずに後継へ交代する(2026-12-12・12-26 の朝に、拒否された実行機で約3時間なにも取れなかったため。2026-12-26 追加)
 - `scripts/healthcheck.py` + `scripts/health_thresholds.json` watchdog の判定
 
 `cloudflare-worker/` は朝の起動用だった旧 Worker(2026-09 から停止。今は使っていない)。`push-worker/` がプッシュ通知の受け口で稼働中。
