@@ -873,6 +873,10 @@ def main():
         if _existing_has_venues(ymd):
             print(f"live: 番組表の解析結果が空だが既存の{ymd}.jsonにvenuesあり; 上書きせずskip")
             return
+        # 空の当日ファイルが既にある時は書き直さない(上の「10時以降も未公開」と同じ理由)
+        if (ROOT / "docs" / "predictions" / f"{ymd}.json").exists() and "--date" not in sys.argv:
+            print(f"::warning::番組表({ymd})の解析結果が空。空の当日ファイルはそのまま。次の回で再試行")
+            return
         out["note"] = "番組表の解析結果が空でした"
         write(out, ymd)
         return

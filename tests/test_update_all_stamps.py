@@ -474,6 +474,14 @@ R, out, calls = run([race(5, "12:14", LOW)], ["--results-only"], fetched_t3=_Seq
 assert R[5].get("tk") == 1 and R[5]["os"]["1-2-3"] == 9.9 and R[5]["odds"].get("jt"), R[5]
 print("11b ok: a single empty page is re-checked once before giving up")
 
+# 11c) 1回目は空、確かめ直しは通信の失敗 → 「発売が無い」とは確かめられていないので、保存済みのオッズで判定する
+#      (以前は失敗も「空」と同じに扱い、発売中の候補を「オッズ未取得」で見送りに固定していた)
+seq = iter(["EMPTY", None])
+R, out, calls = run([race(5, "12:14", HIGH)], ["--results-only"], fetched_t3=_Seq({5: 1}), switches=ON)
+assert R[5].get("tk") == 1 and R[5]["odds"]["t3"] == HIGH and not R[5]["odds"].get("jt"), (R[5].get("tk"), R[5].get("rs"), R[5]["odds"])
+assert t3s(calls["log"]) == ["t3:5", "t3:5"]
+print("11c ok: an empty page followed by a failed retry falls back to the stored odds")
+
 # 12) 欠場艇を含む買い目が上位3点にあれば、オッズが条件を満たしていても厳選にしない(その買い目は返還になる)。
 #     再予測より先に打刻を迎えたレースは朝の買い目のまま。周回が直前情報で見た欠場艇は r["ab"] に残っている。
 START = datetime(2026, 10, 1, 12, 0, 0, tzinfo=JST)

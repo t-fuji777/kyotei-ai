@@ -537,6 +537,23 @@ def test_gens_shape():
     assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$", out["updated_at"])
 
 
+def test_unchanged_tables_are_not_rewritten():
+    """中身が同じなら calib.json を書き直さない(作成時刻だけ変わったコミットを増やさない)。中身が変われば書く。"""
+    with Root(all_days(), report={"gen": 2}) as t:
+        t.run()
+        first = t.out.read_text(encoding="utf-8")
+        doc = json.loads(first)
+        doc["updated_at"] = "2000-01-01T00:00+09:00"            # 古い時刻の印を付けておく
+        t.out.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        BC.main()
+        assert json.loads(t.out.read_text(encoding="utf-8"))["updated_at"] == "2000-01-01T00:00+09:00", "同じ中身なら触らない"
+        doc["races"] = -1
+        t.out.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
+        t.run()
+        again = json.loads(t.out.read_text(encoding="utf-8"))
+        assert again["races"] != -1 and again["updated_at"] != "2000-01-01T00:00+09:00", "中身が違えば書き直す"
+
+
 def test_end_bins_sit_at_the_mean_of_their_races():
     """両端のビンの点は、そのビンのレースの生値の平均に置く。区間の真ん中(75 など)に置くと、画面は手前の点との
     間を直線でつなぐので、ビンの内側の端に固まっているレースに、そのビンの率より低い(高い)数字が出てしまう。"""

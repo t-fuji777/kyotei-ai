@@ -155,6 +155,7 @@ def test_loop_wiring():
     sh = (REPO / "scripts" / "ensure_loop.sh").read_text(encoding="utf-8")
     assert "hops:" in yml and "BLOCK_HOPS: ${{ github.event.inputs.hops }}" in yml
     assert 'export FETCH_STAT_FILE=' in yml and "python scripts/block_watch.py || rc=$?" in yml
+    assert 'sleep "$wait"' not in yml, "交代の間隔は眠って待たない(周回を続けながら待つ)"
     assert yml.count("\n            check_block\n") == 1 and yml.count("\n              check_block\n") == 1, \
         "軽い周回の後と、重い周回の後の2か所で確かめる"
     assert 'ensure_loop.sh --handoff "$((HOPS + 1))"' in yml and '[ "$HOPS" -ge 6 ]' in yml
@@ -310,10 +311,126 @@ def test_absent_boat_is_recorded():
     ok("a withdrawn boat seen on the pre-race page is recorded and carried across merges")
 
 
+# ---------------------------------------------------------------- 「不成立」の見分けと取り直し
+def _result_page(rows, bets):
+    """結果ページの合成 HTML(boatrace.jp の実物の形に合わせた最小限)。
+    rows: [(着順の欄の文字, 艇番), ...]。bets: {勝式: (組番, 払戻, 人気) または None(不成立)}。"""
+    out = ['<table class="is-w495"><thead><tr><th>着</th><th>枠</th></tr></thead>']
+    for pos, lane in rows:
+        out.append('<tbody><tr><td class="is-fs14">%s</td><td class="is-fs14 is-fBold is-boatColor%d">%d</td>'
+                   '<td>選手</td><td>1\'50"0</td></tr></tbody>' % (pos, lane, lane))
+    out.append('</table><table><thead><tr><th>勝式</th><th>組番</th><th>払戻金</th><th>人気</th></tr></thead>')
+    for name, b in bets.items():
+        if b is None:
+            cell, pay, nin = "不成立 ", "&yen;100", "&nbsp;"
+        else:
+            cell = '<div class="numberSet1_row">' + '<span class="numberSet1_text">-</span>'.join(
+                '<span class="numberSet1_number is-type%s">%s</span>' % (x, x) for x in b[0].split("-")) + "</div>"
+            pay, nin = "&yen;%d" % b[1], str(b[2])
+        out.append('<tbody><tr class="is-p3-0"><td rowspan="2">%s</td><td>%s</td>'
+                   '<td><span class="is-payout1">%s</span></td><td>%s</td></tr></tbody>' % (name, cell, pay, nin))
+    out.append("</table>")
+    return "\n".join(out)
+
+
+def test_void_result():
+    import fetch_result as FR
+    import merge_dayfile as M
+    F3 = [("１", 1), ("２", 3), ("３", 2), ("Ｆ", 4), ("Ｆ", 5), ("Ｆ", 6)]
+    # 3艇フライング・3艇完走: 3連単は成立、3連複と拡連複は「不成立」と書かれる(2026-12-12 多摩川7R の形)
+    settled = _result_page(F3, {"3連単": ("1-3-2", 610, 4), "3連複": None, "2連単": ("1-3", 280, 2), "拡連複": None})
+    r = FR.parse_result(settled)
+    assert r and r.get("order") == "1-3-2" and r.get("pay3t") == 610 and r.get("ninki") == 4, r
+    # 同じレースの、着順がまだ出そろっていないページ。以前はここで「不成立」と決めていた
+    early = _result_page(F3[3:], {"3連複": None, "拡連複": None})
+    assert FR.parse_result(early) is None, "着順が出そろう前は未確定(不成立と決めない)"
+    early2 = _result_page(F3[:2] + F3[3:], {"3連単": ("1-3-2", 610, 4), "3連複": None})
+    assert FR.parse_result(early2) is None
+    # 本当の不成立: 完走2艇。3連単の欄が組番なしの「不成立」(2026-09-19 戸田9R の形)
+    void = _result_page([("１", 1), ("２", 2), ("Ｆ", 3), ("Ｆ", 4), ("Ｆ", 5), ("Ｆ", 6)],
+                        {"3連単": None, "3連複": None, "2連単": ("1-2", 100, 1), "拡連複": None})
+    assert FR.parse_result(void) == {"status": "不成立", "ninki": None}
+    assert FR.parse_result("<p>レース中止</p>") == {"status": "中止", "ninki": None}
+    assert FR.parse_result("<html></html>") is None
+    ok("a race is void only when the trifecta row itself says so")
+
+    # 同着(3着が2艇): 3連単の欄に当たりの組番が2つ並び、欄が長くなる。先に書かれた方の払戻を読む
+    dh = _result_page([("１", 3), ("２", 6), ("３", 1), ("３", 2), ("５", 4), ("６", 5)], {"3連単": ("3-6-1", 2400, 19)})
+    filler = '<tr class="is-p3-0"><td>&nbsp; </td><td><span class="is-payout1">&nbsp;</span></td><td>&nbsp;</td></tr>'
+    second = ('<tr class="is-p3-0"><td><div class="numberSet1_row"><span class="numberSet1_number is-type3">3</span>'
+              '<span class="numberSet1_number is-type6">6</span><span class="numberSet1_number is-type2">2</span></div></td>'
+              '<td><span class="is-payout1">&yen;1,290</span></td><td>4</td></tr>')
+    dh = dh.replace("<td>19</td></tr></tbody>", "<td>19</td></tr>" + second + filler * 12 + "</tbody>")
+    assert len(dh[dh.index("3連単"):]) > 1500
+    r = FR.parse_result(dh)
+    assert r and r["order"] == "3-6-1" and r.get("dead_heat") is True and r.get("pay3t") == 2400 and r.get("ninki") == 19, r
+    ok("a dead-heat race keeps its payout")
+
+    # 着順は出たが払戻がまだのページは未確定(確定前の着順を記録しない)。払戻の組番と食い違えば払戻の方を採る
+    ALL6 = [("１", 3), ("２", 2), ("３", 5), ("４", 4), ("５", 1), ("６", 6)]
+    assert FR.parse_result(_result_page(ALL6, {})) is None, "払戻が出るまでは未確定"
+    r = FR.parse_result(_result_page(ALL6, {"3連単": ("3-2-4", 1750, 21)}))
+    assert r and r["order"] == "3-2-4" and r["pay3t"] == 1750 and r["pay3t_combo"] == "3-2-4", r
+    r = FR.parse_result(_result_page(ALL6, {"3連単": ("3-2-5", 990, 3)}))
+    assert r and r["order"] == "3-2-5" and r["pay3t"] == 990
+    ok("placings without a payout are not recorded; the payout combination is the official order")
+
+    # 「不成立」と記録したレースは、締切20分後に1回だけ取り直して確かめる
+    now = datetime(2026, 12, 26, 12, 0, 0, tzinfo=JST)
+    calls = []
+    answer = {}
+
+    def f_res(ymd, jcd, rno):
+        calls.append(rno)
+        a = answer.get(rno)
+        return dict(a) if a else None
+
+    def run(races):
+        return _patched(lambda: U.do_results({"venues": [{"code": 5, "races": races}]}, now, "20261226"),
+                        fetch_result=f_res)
+    young = _race(1, "11:50", status="不成立")              # 締切10分後: まだ取り直さない
+    fixed = _race(2, "11:30", status="不成立", cand=True)    # 取り直すと着順が出ている
+    still = _race(3, "11:20", status="不成立")              # 取り直しても不成立
+    stuck = _race(4, "11:10", status="不成立")              # 取り直しても決まらない
+    stop = _race(5, "11:00", status="中止")                 # 中止は取り直さない
+    done = _race(6, "10:50"); done["result"] = {"order": "1-2-3", "pay3t": 500}
+    answer.update({2: {"order": "1-3-2", "kimarite": "逃げ", "ninki": 4, "pay3t": 610},
+                   3: {"status": "不成立", "ninki": None}})
+    races = [young, fixed, still, stuck, stop, done]
+    n = run(races)
+    assert sorted(calls) == [2, 3, 4] and n == 3, (calls, n)
+    assert fixed["result"].get("order") == "1-3-2" and fixed["result"].get("pay3t") == 610 \
+        and "hit_t6" in fixed["result"] and "status" not in fixed["result"], fixed["result"]
+    assert "tk" in fixed, "訂正した結果でも、打刻の無いレースは通常どおり判定を焼き込む"
+    assert still["result"] == {"status": "不成立", "ninki": None, "rc": 1}, still["result"]
+    assert stuck["result"].get("status") == "不成立" and stuck["result"].get("rcn") == 1 and not stuck["result"].get("rc")
+    assert young["result"] == {"status": "不成立", "ninki": None} and stop["result"] == {"status": "中止", "ninki": None}
+    calls.clear()
+    run(races); run(races)
+    assert calls == [4, 4] and stuck["result"].get("rc") == 1, (calls, stuck["result"])
+    calls.clear()
+    assert run(races) == 0 and calls == [], "確かめ終わったレースは二度と取りに行かない"
+    ok("a void verdict is re-checked once, 20 minutes after the deadline, and corrected if the race was valid")
+
+    # merge: 着順のある方が勝つ。どちらも着順なしなら、確かめた印のある方
+    V = {"status": "不成立", "ninki": None}
+    assert M._pick_observed("result", {"order": "1-3-2"}, dict(V)) == {"order": "1-3-2"}
+    assert M._pick_observed("result", dict(V, rc=1), dict(V)) == dict(V, rc=1)
+    assert M._pick_observed("result", dict(V), dict(V, rc=1)) == dict(V, rc=1)
+    assert M._pick_observed("result", dict(V), {"order": "1-3-2"}) == {"order": "1-3-2"}
+    ok("merging keeps a corrected or re-checked result")
+
+
 def test_venue_stopped():
     assert U._venue_stopped({"races": [{"result": {"status": "中止"}}, {}]})
     assert not U._venue_stopped({"races": [{"result": {"status": "不成立"}}, {"result": {"order": "1-2-3"}}, {}]})
     assert not U._venue_stopped({})
+    # 1レースだけ中止して再開した会場は打ち切りと見なさない。後ろがまた中止なら打ち切り
+    resumed = {"races": [{"no": 1, "result": {"order": "1-2-3"}}, {"no": 2, "result": {"status": "中止"}},
+                         {"no": 3, "result": {"order": "1-2-3"}}, {"no": 4}]}
+    assert not U._venue_stopped(resumed)
+    resumed["races"][3]["result"] = {"status": "中止"}
+    assert U._venue_stopped(resumed)
     ok("_venue_stopped looks only at 中止")
 
 
@@ -434,6 +551,7 @@ if __name__ == "__main__":
     test_do_odds_cancelled()
     test_morning_sweep()
     test_venue_stopped()
+    test_void_result()
     test_absent_boat_is_recorded()
     test_no_k()
     test_catchup()

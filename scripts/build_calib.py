@@ -519,7 +519,19 @@ def main(gen=None):
     seed = load_seed()
     cur_gen = default_gen() if gen is None else gen
     out = build_all(races, cur_gen, seed)
-    _atomic_write_text(OUT_PATH, json.dumps(out, ensure_ascii=False))
+    # 作成時刻のほかが今のファイルと同じなら書き直さない(同じ日の再実行や、周回の自己復旧が10分おきに
+    # 呼ぶ時に、時刻だけ変わったコミットを増やさない。entries の gzip の時刻を固定したのと同じ考え方)。
+    same = False
+    try:
+        old = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+        same = ({k: v for k, v in old.items() if k != "updated_at"}
+                == {k: v for k, v in json.loads(json.dumps(out, ensure_ascii=False)).items() if k != "updated_at"})
+    except Exception:
+        same = False
+    if same:
+        print(f"calib: 中身は今の {OUT_PATH.name} と同じ。書き直さない")
+    else:
+        _atomic_write_text(OUT_PATH, json.dumps(out, ensure_ascii=False))
 
     by_gen = {}
     for r in races:

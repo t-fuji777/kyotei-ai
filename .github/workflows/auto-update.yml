@@ -59,6 +59,7 @@ jobs:
           HOPS=$((10#${HOPS:-0}))
           BLOCK_GIVEUP=0
           BLOCK_SKIP_UNTIL=0
+          BLOCK_WAITED=0
           # この実行機が boatrace.jp から拒否(403)されていたら、5時間の引き継ぎを待たずに後継へ交代する。
           # 実行機は回ごとに別のサーバーで、まれに丸ごと拒否されるものに当たる(2026-12-12・12-26 の朝は
           # 7:00 から約3時間、結果・オッズ・展示が1件も取れなかった。次の実行機に替わった瞬間に直った)。
@@ -70,7 +71,7 @@ jobs:
             [ "$(date +%s)" -ge "$BLOCK_SKIP_UNTIL" ] || return 0
             local rc=0 out wait=0
             python scripts/block_watch.py || rc=$?
-            [ "$rc" -eq 3 ] || return 0
+            if [ "$rc" -ne 3 ]; then BLOCK_WAITED=0; return 0; fi
             if [ "$HOPS" -ge 6 ]; then
               echo "::warning title=実行機が取得元から拒否されている::交代を6回続けても直らないため、この回のまま続ける(結果・オッズ・展示が取れていない可能性が高い)"
               BLOCK_GIVEUP=1
@@ -79,7 +80,15 @@ jobs:
             if [ "$HOPS" -ge 2 ]; then wait=$(( (HOPS - 1) * 300 )); fi
             if [ "$wait" -gt 1200 ]; then wait=1200; fi
             echo "::warning title=実行機が取得元から拒否されている::この実行機は boatrace.jp から 403 で拒否されている。後継へ交代する(交代 $((HOPS + 1)) 回目、待ち ${wait} 秒)"
-            if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+            # 交代が続く時に空ける間隔は、眠って待たず、この回のまま周回を続けながら待つ(眠っている間は
+            # 打刻も通知も止まり、締切15分前を過ぎたレースが「締切後の判定」になってしまうため)。
+            # 間隔が明けてもまだ拒否されていれば、その時に交代する。
+            if [ "$wait" -gt 0 ] && [ "$BLOCK_WAITED" -eq 0 ]; then
+              echo "交代が続いているので ${wait} 秒空ける。その間はこの回のまま続ける"
+              BLOCK_WAITED=1
+              BLOCK_SKIP_UNTIL=$(( $(date +%s) + wait ))
+              return 0
+            fi
             out=$(bash scripts/ensure_loop.sh --handoff "$((HOPS + 1))" 2>&1 || true)
             echo "$out"
             if echo "$out" | grep -q -e "auto-update を起動した" -e "待機中の回が"; then

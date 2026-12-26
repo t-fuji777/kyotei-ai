@@ -71,4 +71,12 @@ assert x == {"lane": 5, "toban": 4472, "name": "尾嶋一広", "age": 39, "branc
 # 全国勝率が 10.00 の形(新人の初戦などで起こりうる)と、当地が 0.00 の形も読める
 y = parse_b_racer_line("1 4472尾嶋一広39兵庫56A110.00100.00 0.00  0.00 21 34.74 15 44.44             11")
 assert y and y["nat_win"] == 10.00 and y["nat_in2"] == 100.00 and y["loc_win"] == 0.0 and y["loc_in2"] == 0.0, y
+# モーター・ボートの2連率が 100.00 の時は番号に空白なしで貼り付く(番号は右詰め3桁・2連率は右詰め6桁)。
+# 以前は「17100.00」を番号 171・2連率 0.00 と読んでいた
+z = parse_b_racer_line("5 4472尾嶋一広39兵庫56A1 6.60 50.41 7.12 52.00 17100.00  8100.00             11")
+assert z and (z["motor_no"], z["motor_in2"], z["boat_no"], z["boat_in2"]) == (17, 100.00, 8, 100.00), z
+z = parse_b_racer_line("5 4472尾嶋一広39兵庫56A1 6.60 50.41 7.12 52.00 54 31.11119100.00             11")
+assert z and (z["motor_no"], z["motor_in2"], z["boat_no"], z["boat_in2"]) == (54, 31.11, 119, 100.00), z
+z = parse_b_racer_line("5 4472尾嶋一広39兵庫56A1 6.60 50.41 7.12 52.00  1  0.00171  0.00             11")
+assert z and (z["motor_no"], z["motor_in2"], z["boat_no"], z["boat_in2"]) == (1, 0.0, 171, 0.0), z
 print("ALL OK")

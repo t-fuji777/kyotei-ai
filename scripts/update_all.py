@@ -235,9 +235,14 @@ def _make_refresher(ymd, fresh=None):
             return
         if not t3:
             # 空だった時は、少し待ってもう1回だけ確かめる(一時的に空のページが返った時に、発売中の
-            # レースを見送りにしない)。2回目も空、または取れなければ「発売が無い」として扱う。
+            # レースを見送りにしない)。2回目も空なら「発売が無い」として扱う。2回目が通信の失敗なら、
+            # 空だと確かめられていないので、1回目の失敗と同じく保存済みのオッズで判定する。
             time.sleep(2)
-            t3 = fetch_t3(ymd, v["code"], r["no"]) or {}
+            t3 = fetch_t3(ymd, v["code"], r["no"])
+            if t3 is None:
+                print(f"  judge-odds {v['code']}-{r['no']}R: empty once, then not available; judging with stored odds",
+                      flush=True)
+                return
         fresh[key] = (time.monotonic(), datetime.now(JST).strftime("%H:%M:%S"))
         if not t3:
             # ページは開けたのに3連単のオッズが1つも載っていない = 締切15分前なのに発売されていない
@@ -379,15 +384,26 @@ def _settled(r) -> bool:
     return bool(r.get("live") and r.get("st_ex") and o.get("t3") and not o.get("prov"))
 
 
+# 「不成立」と記録したレースは、締切からこの分数が過ぎた後にもう1回だけ結果を取り直して確かめる。
+# 結果のページは、スタート事故のあったレースでは段階的に埋まることがあり、早い時点の「不成立」が
+# 後で着順と払戻に変わることがある(fetch_result.parse_result の説明を参照)。確かめた印は result["rc"]。
+VOID_RECHECK_MIN = 20
+VOID_RECHECK_TRIES = 3      # 取り直しても決まらない(取得失敗・未確定)時に、あきらめるまでの回数
+
+
 def do_results(pred, now, ymd, max_fetch=RESULT_MAX_PER_RUN, tick=None) -> int:
     n = 0
     tried = 0
     for v in pred["venues"]:
         for r in v["races"]:
-            if r.get("result"):
+            old = r.get("result")
+            recheck = bool(old) and old.get("status") == "不成立" and not old.get("rc")
+            if old and not recheck:
                 continue
             mins = _mins_to_deadline_on(now, r.get("deadline"), ymd)
             if mins is None or mins > -GRACE_MIN:
+                continue
+            if recheck and mins > -VOID_RECHECK_MIN:
                 continue
             if tried >= max_fetch:
                 break
@@ -396,6 +412,21 @@ def do_results(pred, now, ymd, max_fetch=RESULT_MAX_PER_RUN, tick=None) -> int:
                 tick()
             res = fetch_result(ymd, v["code"], r["no"])
             time.sleep(0.3)
+            if recheck:
+                if not res:
+                    # 決まらない。数回であきらめる(毎分取り直し続けない)
+                    old["rcn"] = int(old.get("rcn") or 0) + 1
+                    if old["rcn"] >= VOID_RECHECK_TRIES:
+                        old["rc"] = 1
+                    n += 1
+                    continue
+                if "order" not in res:
+                    # やはり不成立(または中止)。確かめた印を付けて終わり
+                    res["rc"] = 1
+                    r["result"] = res
+                    n += 1
+                    continue
+                print(f"  result {v['code']}-{r['no']}R: 不成立の記録を取り直して訂正", flush=True)
             if not res:
                 continue
             if "order" not in res:
@@ -435,10 +466,17 @@ def _has_odds(r):
 
 
 def _venue_stopped(v) -> bool:
-    """この会場に、結果が「中止」になったレースが1つでもあるか。中止はたいてい「以降のレースを
-    打ち切り」なので、まだ締切を迎えていない後続のレースも発売が無いことが多い。オッズ取得の
-    順番を後ろへ回す目印に使う(判定には使わない。厳選の判定は判定直前の板そのもので決める)。"""
-    return any((r.get("result") or {}).get("status") == "中止" for r in v.get("races") or [])
+    """この会場が打ち切りになっていそうか = 結果の出ているレースのうち、いちばん後ろ(レース番号の大きい方)が
+    「中止」か。中止はたいてい「以降のレースを打ち切り」なので、まだ締切を迎えていない後続のレースも
+    発売が無いことが多い。オッズ取得の順番を後ろへ回す目印に使う(判定には使わない。厳選の判定は
+    判定直前の板そのもので決める)。1レースだけ中止して再開した会場(中止の後ろに普通の結果がある)は、
+    打ち切りと見なさない(再開後のレースのオッズを後回しにしない)。"""
+    last = None
+    for r in v.get("races") or []:
+        res = r.get("result")
+        if res and (last is None or (r.get("no") or 0) >= last[0]):
+            last = ((r.get("no") or 0), res)
+    return bool(last) and last[1].get("status") == "中止"
 
 
 def do_odds(pred, now, ymd, tick=None) -> int:

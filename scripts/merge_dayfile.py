@@ -79,10 +79,13 @@ def _pick_observed(k, o, t):
     if k in _STAMP_FIELDS:
         return t
     if k == "result":
-        # order のある方。両方あれば theirs
+        # order のある方。両方あれば theirs。どちらにも無い(中止・不成立)時は、取り直して確かめた印(rc)の
+        # ある方(周回が「不成立」を確かめ直した結果を、確かめる前の版で戻さない)。それ以外は theirs
         if isinstance(t, dict) and t.get("order"):
             return t
         if isinstance(o, dict) and o.get("order"):
+            return o
+        if isinstance(o, dict) and o.get("rc") and not (isinstance(t, dict) and t.get("rc")):
             return o
         return t
     if k == "odds":

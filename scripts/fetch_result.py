@@ -14,6 +14,11 @@ def _strip(s: str) -> str:
     return re.sub(r"<[^>]+>", "", s).replace("&nbsp;", " ").strip()
 
 
+# 3連単の欄(勝式の名前から、その tbody の終わりまで)。同着のレースは当たりの組番が2つ並び、欄が長くなる
+# (2026-09-14 平和島6R で 1,225 文字)。以前は 1,200 文字までしか見ず、同着のレースの払戻を読めていなかった。
+_RE_3T = re.compile(r"3連単([\s\S]{0,4000}?)</tbody>")
+
+
 def parse_result(html: str) -> dict | None:
     h = re.sub(r"\s+", " ", html)
     if "レース中止" in h:
@@ -41,7 +46,14 @@ def parse_result(html: str) -> dict | None:
         if len(top3) >= 3:
             break
     if len(top3) < 3:
-        if "不成立" in h:
+        # 「不成立」と決めるのは、3連単の欄そのものが不成立の時だけ。以前はページのどこかに「不成立」と
+        # あれば不成立にしていた。3艇がフライングで3艇だけ完走したレースは、3連単は成立しているのに
+        # 3連複・拡連複の欄が「不成立」になる。着順の表が出そろう前にそのページを取ると不成立と決めて
+        # しまい、結果のあるレースは取り直さないので、その日の画面はずっと「不成立」のままだった
+        # (2026-06〜12 で 21 レース。例: 2026-12-12 多摩川7R は 1-3-2・610円。2026-12-27 に直した)。
+        # 3連単が本当に不成立の時、欄は組番なしで「不成立」とだけ書かれる(2026-09-19 戸田9R で確認)。
+        p3 = _RE_3T.search(h)
+        if p3 and "不成立" in p3.group(1) and "numberSet1_number" not in p3.group(1):
             return {"status": "不成立", "ninki": None}
         return None  # 未確定
     top3 = top3[:3]
@@ -52,7 +64,8 @@ def parse_result(html: str) -> dict | None:
     if dead_heat:
         res["dead_heat"] = True
 
-    p3 = re.search(r"3連単([\s\S]{0,1200}?)</tbody>", h)
+    # 同着で当たりの組番が2つある時は、先に書かれた方(着順の表と同じ、艇番の若い方)の払戻を採る
+    p3 = _RE_3T.search(h)
     if p3:
         nums = re.findall(r"numberSet1_number[^>]*>(\d)<", p3.group(1))
         pay = re.search(r"(?:¥|&yen;|￥)\s*([\d,]+)", p3.group(1))
@@ -61,6 +74,16 @@ def parse_result(html: str) -> dict | None:
             res["pay3t_combo"] = "-".join(nums[:3])
             nin = re.search(r"<td[^>]*>(?:\s|<[^>]+>)*(\d+)", p3.group(1)[pay.end():])
             res["ninki"] = int(nin.group(1)) if nin else None
+    # 3連単の払戻がまだ出ていないページは「未確定」として扱い、結果を記録しない(次の周回で取り直す)。
+    # 着順の表は払戻より先に出ることがあり、その着順は確定前のもので後から変わりうる。結果は一度記録すると
+    # 取り直さないので、確定前の着順を記録するとその日はそのままになる(2026-06-20 宮島8R: 記録 3-2-5、
+    # 確定 3-2-4)。確定したページには必ず払戻(または「不成立」)がある(2026-06〜12 の 30,665 レースで確認)。
+    if "pay3t" not in res:
+        return None
+    # 着順の表と払戻の組番が食い違う時は、払戻の組番(公式の確定)を採る。update_results.evaluate と同じ決め方
+    if len(set(res["pay3t_combo"].split("-"))) == 3 and res["pay3t_combo"] != order:
+        print(f"result: 着順の表 {order} と払戻の組番 {res['pay3t_combo']} が違う。払戻の組番を採る", flush=True)
+        res["order"] = res["pay3t_combo"]
 
     fk = re.search(r"複勝([\s\S]{0,1500}?)</tbody>", h)
     if fk:
