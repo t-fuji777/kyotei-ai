@@ -102,8 +102,23 @@ def strip_keys(by_venue, keys=("g",)):
     return out
 
 
-def git_show(rel):
-    return subprocess.run(["git", "show", f"HEAD:{rel}"], cwd=str(ROOT), capture_output=True, check=True).stdout
+def git_show(rel, rev="HEAD"):
+    return subprocess.run(["git", "show", f"{rev}:{rel}"], cwd=str(ROOT), capture_output=True, check=True).stdout
+
+
+def gen1_backup_rev():
+    """形1(世代1)の予備 data/model/model_win.txt が入っている版。HEAD に有れば HEAD。
+    予備は 2026-11-03 に形2へ替えた(model_win/top2/top3.txt を消した)ので、それ以降は「消した commit の
+    1つ前」から取る(世代1の経路の検算には世代1のモデルが要る。HEAD 固定のままだと、この検算は 11/3 から
+    準備の段で落ちていた)。"""
+    rel = "data/model/model_win.txt"
+    if subprocess.run(["git", "cat-file", "-e", f"HEAD:{rel}"], cwd=str(ROOT), capture_output=True).returncode == 0:
+        return "HEAD"
+    sha = subprocess.run(["git", "rev-list", "-1", "HEAD", "--", rel], cwd=str(ROOT), capture_output=True,
+                         check=True).stdout.decode().strip()
+    if not sha:
+        raise SystemExit("形1の予備(%s)が履歴に無い(浅いクローンでは取れない)" % rel)
+    return sha + "^"
 
 
 # ============================================================ 準備
@@ -123,8 +138,9 @@ def setup_models():
     (m2 / "meta.json").write_text(json.dumps(meta2, ensure_ascii=False, indent=1), encoding="utf-8")
     m1 = TMP / "model1"
     m1.mkdir(parents=True, exist_ok=True)
+    rev1 = gen1_backup_rev()
     for n in ("meta.json", "model_win.txt", "model_top2.txt", "model_top3.txt"):
-        b = git_show(f"data/model/{n}")
+        b = git_show(f"data/model/{n}", rev1)
         assert b"\r\n" not in b[:64], "git の予備が CRLF"
         (m1 / n).write_bytes(b)
     return m1, m2

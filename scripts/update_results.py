@@ -271,7 +271,9 @@ def main():
         acc = json.loads(acc_path.read_text()) if acc_path.exists() else {"days": []}
         acc["days"] = [d for d in acc["days"] if d["date"] != ymd] + [day]
         acc["days"].sort(key=lambda d: d["date"])
-        acc["days"] = acc["days"][-365:]
+        # 日の行は全部残す。以前は直近365日で切っていたが、そのままだと公開から1年(2027-06-13)を過ぎた
+        # 朝から古い日が1日ずつ落ち、画面の「累計」と厳選の通算(2026-08-04〜)が黙って「直近365日」の
+        # 数字に変わってしまう(2026-12-26 に外した)。1日約0.6KB なので、10年分でも約2MB。
         t = {"races": 0, "win_hit": 0, "top1_hit": 0, "top5_hit": 0, "top6_hit": 0,
              "top10_hit": 0, "stake5": 0, "return5": 0, "stake6": 0, "return6": 0,
              "fuku_hit": 0, "sen_n": 0, "sen_hit": 0, "sen_pred_sum": 0.0, "top5_pred_sum": 0.0,
