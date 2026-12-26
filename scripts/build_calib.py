@@ -92,7 +92,8 @@ REPORT_PATH = ROOT / "docs" / "model_report.json"   # 最後に学習したモ�
 JST = timezone(timedelta(hours=9))
 
 # ビン定義: (下限%, 上限%) の半開区間。表示%=生値(0-1)x100 をここで分類する。
-# 中央値はdocs/index.htmlのCAL_T5E等のx座標と同じ(区間の算術平均)。
+# 表の点の x 座標は区間の算術平均(docs/index.html の CAL_T5E 等と同じ)。ただし両端のビン(0〜と〜100)だけは、
+# そのビンに入ったレースの生値の平均を x にする(bin_mean_x の説明を参照。2026-12-27)。
 # 世代1(現行モデル)のビン。変えない(世代1の表が今と同じ数字になること)。
 T5_BINS = [(0, 15), (15, 20), (20, 25), (25, 30), (30, 35), (35, 40), (40, 45), (45, 50), (50, 100)]
 T3_BINS = [(0, 10), (10, 15), (15, 20), (20, 25), (25, 30), (30, 36), (36, 100)]
@@ -191,30 +192,61 @@ def bin_counts(races, k, bins):
     return stats
 
 
-def table_from_counts(stats, bins):
+def bin_mean_x(races, k, bins):
+    """ビンごとの、上位k点の合計確率(%)の平均(小数1桁)。そのビンにレースが無ければ None。
+
+    両端のビンの点を置く位置に使う。両端は幅が広く(世代2の最後のビンは 50〜100 や 60〜100)、レースは
+    内側の端に固まっている(50〜100 のビンの平均は 53 前後)。点を区間の真ん中(75)に置くと、画面は
+    手前の点との間を直線でつなぐので、53 のレースに「手前の点からほんの少し上」の率しか出ない。
+    実測(世代2・2026-12-26 時点): 5R以降・上位3点 50%以上のレースは表示 53.5% に対して実際 61.0%(157件)、
+    上位5点 15%未満は表示 16.6% に対して実際 10.5%。平均の位置に置けば、そのビンの率がそのビンの
+    レースにそのまま出る。内側のビン(幅5〜6)は平均と真ん中がほぼ同じなので真ん中のまま。"""
+    acc = [[0, 0.0] for _ in bins]
+    for r in races:
+        x = top_k_p(r["picks"], k) * 100
+        idx = bin_index(x, bins)
+        if idx is None:
+            continue
+        acc[idx][0] += 1
+        acc[idx][1] += x
+    return [round(sx / n, 1) if n else None for n, sx in acc]
+
+
+def table_from_counts(stats, bins, xs=None):
     """ビンごとの [n, hit] から、n>=MIN_BIN_N のビンのみ採用し、重み付きPAVで
-    単調非減少化した [center, rate%(小数1桁)] の配列を返す。"""
+    単調非減少化した [x, rate%(小数1桁)] の配列を返す。
+    x は区間の真ん中。xs(bin_mean_x の戻り値)を渡すと、両端のビンだけはその平均を x にする
+    (そのビンに本番のレースが無く平均が None の時は真ん中のまま)。"""
     adopted = [(i, n, h) for i, (n, h) in enumerate(stats) if n >= MIN_BIN_N]
     if not adopted:
         return []
     points = [(n, (h / n) * 100.0) for (_, n, h) in adopted]
     fitted = weighted_pav(points)
-    centers = [(bins[i][0] + bins[i][1]) / 2.0 for (i, _, _) in adopted]
-    return [[c, round(v, 1)] for c, v in zip(centers, fitted)]
+    last = len(bins) - 1
+
+    def _x(i):
+        lo, hi = bins[i]
+        if xs is not None and i in (0, last) and xs[i] is not None and lo <= xs[i] < hi:
+            return xs[i]
+        return (lo + hi) / 2.0
+
+    return [[_x(i), round(v, 1)] for (i, _, _), v in zip(adopted, fitted)]
 
 
 def build_table(races, k, bins, seed=None, seed_weight=1.0):
     """races: [{"no", "picks", "order"}, ...] の1グループ(序盤 or 中盤以降)。
     n>=MIN_BIN_N のビンのみ採用し、重み付きPAVで単調非減少化した
-    [center, rate%(小数1桁)] の配列を返す。
+    [x, rate%(小数1桁)] の配列を返す。
     seed: 同じビン順の [[n, hit], ...](世代2の種)。seed_weight 倍して本番の件数に足す
-    (種が無い世代1では何も足さないので、今までと同じ計算になる)。"""
+    (種が無い世代1では何も足さない)。
+    両端のビンの x は本番のレースの平均(bin_mean_x)。種は件数だけで生値を持たないので、位置は本番で決める。"""
     stats = bin_counts(races, k, bins)
+    xs = bin_mean_x(races, k, bins)
     if seed and seed_weight > 0:
         for i, (n, h) in enumerate(seed[:len(bins)]):
             stats[i][0] += n * seed_weight
             stats[i][1] += h * seed_weight
-    return table_from_counts(stats, bins)
+    return table_from_counts(stats, bins, xs)
 
 
 def cal_pct(p, tbl):

@@ -285,6 +285,31 @@ def test_morning_sweep():
     ok("no morning sweep before 7:45")
 
 
+def test_absent_boat_is_recorded():
+    # 直前情報で欠場の印が付いた艇を r["ab"] に残す。展示がまだ出ていなくても残し、書き込ませる(True)
+    pages = {}
+    saved = (U.fetch_before_html, U.parse_before)
+    try:
+        U.fetch_before_html = lambda ymd, jcd, rno: ""
+        U.parse_before = lambda html: dict(pages)
+        r = {"no": 5}
+        pages.update({"st": {}, "ex": {}, "weather": None, "absent": [4]})
+        assert U._fill_st_ex(r, "20261226", 1) is True and r == {"no": 5, "ab": [4]}, r
+        assert U._fill_st_ex(r, "20261226", 1) is False, "同じ内容なら書き込みを増やさない"
+        pages.update({"st": {1: ".10", 2: ".12"}, "ex": {}, "weather": {"sky": "晴"}})
+        assert U._fill_st_ex(r, "20261226", 1) is True and r["ab"] == [4] and r["st_ex"] == {"1": ".10", "2": ".12"}
+        r2 = {"no": 6}
+        pages.update({"st": {}, "absent": []})
+        assert U._fill_st_ex(r2, "20261226", 1) is False and "ab" not in r2
+    finally:
+        U.fetch_before_html, U.parse_before = saved
+    import merge_dayfile as M
+    import predict_today as PT
+    assert "ab" in M._OBSERVED_FIELDS and tuple(M._OBSERVED_FIELDS) == tuple(PT._OBSERVED_FIELDS), \
+        "見た欠場艇の記録は、朝のやり直しや上流との merge でも引き継ぐ"
+    ok("a withdrawn boat seen on the pre-race page is recorded and carried across merges")
+
+
 def test_venue_stopped():
     assert U._venue_stopped({"races": [{"result": {"status": "中止"}}, {}]})
     assert not U._venue_stopped({"races": [{"result": {"status": "不成立"}}, {"result": {"order": "1-2-3"}}, {}]})
@@ -409,6 +434,7 @@ if __name__ == "__main__":
     test_do_odds_cancelled()
     test_morning_sweep()
     test_venue_stopped()
+    test_absent_boat_is_recorded()
     test_no_k()
     test_catchup()
     print("ALL OK (%d checks)" % N[0])

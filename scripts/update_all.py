@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from common import stamp_plans, badge_attention, sengen_top3p, is_sengen, sengen_cfg_for, SENGEN_CFG_BY_GEN
-from fetch_result import fetch_result, fetch_before_html, parse_before, ex_complete
+from fetch_result import fetch_result, fetch_before_html, parse_before, ex_complete, absent_lanes
 from fetch_odds import fetch_odds, fetch_racename, fetch_t3
 import boards
 
@@ -689,9 +689,20 @@ def _fill_st_ex(r, ymd, vcode) -> bool:
     """beforeinfoを取得して st_ex / ex / weather を埋める。埋まればTrue。
     取得・解析の例外は呼び出し元へ送出する(リトライ判断は呼び出し元の責務)。"""
     bi = parse_before(fetch_before_html(ymd, vcode, r["no"]))
+    # 欠場艇(直前情報のページで欠場の印が付いた艇)を、見た時点で r["ab"] に残す(2026-12-27)。
+    # 直前の再予測(predict_today --live)は欠場艇を買い目から外して r["absent"] に残すが、再予測より先に
+    # 締切15分前の確定(打刻)を迎えたレースは朝の買い目のまま凍結され、欠場艇を含む買い目が画面に
+    # 残っていた(世代2の 10/8〜12/25 で、欠場のあった150レース中43レース)。ここで残した印を、画面は
+    # 「欠場・返還」の表示に、打刻(stamp_plans)は「欠場艇を含む買い目で厳選を成立させない」判定に使う。
+    # 展示がまだ出ていなくても印は残す(次の周回の打刻に間に合わせる。新しく残した時は True で書き込ませる)。
+    ab = absent_lanes(bi)
+    ab_new = bool(ab) and r.get("ab") != ab
+    if ab_new:
+        r["ab"] = ab
+        print(f"  st_ex {vcode}-{r['no']}R: 欠場 {ab}", flush=True)
     stx = bi.get("st", {})
     if not stx:
-        return False
+        return ab_new
     r["st_ex"] = {str(k): val for k, val in stx.items()}
     # 展示タイムの保存条件は predict_today.predict_live と同じ(欠場の印の艇を除く全艇にあれば保存。
     # fetch_result.ABSENT_RULE が False なら今までどおり6艇そろいだけ)。取れた艇の分だけ保存する

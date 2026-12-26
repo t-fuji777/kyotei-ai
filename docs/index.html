@@ -174,7 +174,7 @@ nav button svg{display:block;margin:0 auto 2px;width:20px;height:20px;
 .bar{flex:0 0 96px;height:7px;background:var(--surface2);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
 .bp{min-width:42px;text-align:right;font-size:12px;font-weight:700}
-.pickrow{display:flex;align-items:center;gap:8px;padding:3px 0}.pickrow.pwin{background:rgba(31,185,122,.16);border-radius:6px;margin:0 -6px;padding:3px 6px}
+.pickrow{display:flex;align-items:center;gap:8px;padding:3px 0}.pickrow.pwin{background:rgba(31,185,122,.16);border-radius:6px;margin:0 -6px;padding:3px 6px}.pickrow.pvoid{opacity:.45}
 .prank{min-width:18px;color:var(--dim);font-size:11px;text-align:right}
 .pickrow .bar{flex:1}
 .pickrow .bar i{background:#3D7FB8}
@@ -387,6 +387,13 @@ function pickOdds(r,c){
 // 値(r.os)を出さないと「3.1倍以上のはずなのに2.9倍と書いてある」という矛盾に見える。
 // 一方その板は締切までに動くので、的中買い目は「判定時→実配当」を併記して両方見せる。
 // odds.t3 は締切後に確定オッズへ書き換わるので決着後の表示には使わない。
+// 欠場艇: r.ab は周回が直前情報で見た欠場艇、r.absent は直前の再予測で買い目から外した欠場艇。
+// 再予測より先に締切15分前の確定を迎えたレースは、朝の買い目のまま凍結されるので、欠場艇を含む買い目が
+// 残る。その買い目は返還になるので、オッズの代わりに「返還」と出し、注記を添える(v179)。
+function _absLanes(r){const s=new Set();[r&&r.ab,r&&r.absent].forEach(a=>{if(Array.isArray(a))a.forEach(x=>s.add(String(x)));});return s;}
+function _comboVoid(r,c){const s=_absLanes(r);return s.size>0&&String(c).split("-").some(b=>s.has(b));}
+function _absNote(r){const a=[..._absLanes(r)].sort();return a.length?`<div class="prnote">${esc(a.join("・"))}号艇は欠場です。この艇を含む買い目は返還になります。</div>`:"";}
+function _pickOdds(r,c){if(_comboVoid(r,c))return '<span class="oddv">返還</span>';const _o=decOddsText(r,c);return _o?`<span class="oddv num">${_o}</span>`:"";}
 function decOddsText(r,c){
   const isWin=!!(r.result&&!r.result.status&&r.result.pay3t>0&&c===r.result.order);
   const act=isWin?pickOdds(r,c):null;
@@ -414,7 +421,7 @@ function renderSengen(){
     // 出さないと候補が痕跡なく消える(2026-09-12に是正)。
     // オッズ下限の理由は「◯倍未満 ◯倍」の形(common.stamp_plans が書く)。下限の数字は世代で変わり得るので
     // 数字を決め打ちせず形で拾う(今の「3.1倍未満 …」はそのまま一致する)。
-    if(r.rs&&(/^\d+(\.\d+)?倍未満/.test(r.rs)||r.rs.indexOf("確率低下")===0||r.rs.indexOf("オッズ未取得")===0)&&r.tk!==1)skipList.push({v,r});
+    if(r.rs&&(/^\d+(\.\d+)?倍未満/.test(r.rs)||r.rs.indexOf("確率低下")===0||r.rs.indexOf("オッズ未取得")===0||r.rs.indexOf("欠場")===0)&&r.tk!==1)skipList.push({v,r});
   }));
   list.sort((a,b)=>(a.r.deadline||"99:99").localeCompare(b.r.deadline||"99:99"));
   skipList.sort((a,b)=>(a.r.deadline||"99:99").localeCompare(b.r.deadline||"99:99"));
@@ -476,10 +483,10 @@ function renderSengen(){
       ?`<span class="conf candb">候補</span>`
       :`<span class="conf ${cumCls(calT3(r)/100)}">${calT3(r)}%</span>`;
     const picks=r.picks.slice(0,3).map((p,i)=>
-      `<div class="pickrow${(r.result&&!r.result.status&&p.c===r.result.order)?' pwin':''}"><span class="prank num">${i+1}</span>
+      `<div class="pickrow${(r.result&&!r.result.status&&p.c===r.result.order)?' pwin':''}${_comboVoid(r,p.c)?' pvoid':''}"><span class="prank num">${i+1}</span>
         <span class="honmei">${comboChips(p.c,true)}</span>
         <span class="bar"><i style="width:${Math.min(100,p.p/r.picks[0].p*100)}%"></i></span>
-        <span class="bp num">${pct(p.p)}</span>${(()=>{const _o=decOddsText(r,p.c);return _o?`<span class="oddv num">${_o}</span>`:"";})()}</div>`).join("");
+        <span class="bp num">${pct(p.p)}</span>${_pickOdds(r,p.c)}</div>`).join("");
     // 締切時の払戻の目安(判定時オッズ×過去の変動幅)。確定済みで結果待ちの間だけ出す。
     const prHtml=(r.pr&&!r.result)?`<div class="prnote">締切時の払戻の目安: ${r.picks.slice(0,3).filter(p=>r.pr[p.c]).map(p=>`${esc(p.c)} ${r.pr[p.c][0]}〜${r.pr[p.c][1]}倍`).join(" / ")}</div>`:"";
     // 締切15分前の確定に間に合わず締切後に判定したレース(r.ph、または打刻時刻が締切より後)。
@@ -494,7 +501,7 @@ function renderSengen(){
         <span class="hjp"><span class="hjc"><span class="hjl">${isCand?"判　断":"的中率"}</span><span class="hjv">${badgeHtml}</span></span>${etaTime?`<span class="hjc"><span class="hjl">確定予定</span><span class="hjv stfixc stfixe num">${esc(etaTime)}</span></span>`:`<span class="hjc"><span class="hjl">判定</span><span class="hjv">${(r.result&&!r.result.status)?`<span class="rj2 ${hit?"jhit":"jmiss"}">${hit?"〇":"✕"}</span>`:'<span class="rwait">—</span>'}</span></span><span class="hjc"><span class="hjl">結果</span><span class="hjv hjw">${(r.result&&r.result.status)?'<span class="voidchip">'+esc(r.result.status)+'</span>':r.result?comboChips(r.result.order,true):(r.live?'<span class="livechip">展示反映</span>':'<span class="lane s lph"></span><span class="lane s lph"></span><span class="lane s lph"></span>')}</span></span>`}<span class="hjc"><span class="hjl">払戻金</span><span class="hjv" style="font-weight:700;min-width:58px;justify-content:center;font-variant-numeric:tabular-nums">${r.result&&r.result.pay3t!=null?'¥'+r.result.pay3t.toLocaleString():'<span class="rwait">—</span>'}</span><span class="hjl" style="margin-top:-6px">${r.result&&r.result.ninki!=null?r.result.ninki+'番人気':''}</span></span></span>
       </div>
       <div class="racebody">
-        ${picks||'<div class="note" style="padding:6px 0;text-align:left">買い目データなし</div>'}${prHtml}${phHtml}
+        ${_absNote(r)}${picks||'<div class="note" style="padding:6px 0;text-align:left">買い目データなし</div>'}${prHtml}${phHtml}
       </div></div>`;
   };
   const openL=list.filter(x=>_isOpen(x.r,pred.date)),doneL=list.filter(x=>!_isOpen(x.r,pred.date));
@@ -558,10 +565,10 @@ function raceCard(r,v,showVen){
   const top=r.picks[0]||{c:"-",p:0};
   const boats=r.boats.slice().sort((a,b)=>b.wp-a.wp).map(b=>`<div class="boatrow">${laneChip(b.lane)}<span class="bname">${esc(b.name)}</span><span class="bcls">${b.cls?`【${esc(b.cls)}】`:""}</span><span class="bbar"><i style="width:${Math.min(100,b.wp*140)}%"></i></span><span class="bp num">${pct(b.wp)}</span><span class="bst num${(r.st_ex&&r.st_ex[b.lane]!=null&&String(r.st_ex[b.lane]).indexOf("F")>=0)?" fstart":""}">${(r.st_ex&&r.st_ex[b.lane]!=null)?esc(r.st_ex[b.lane]):""}</span><span class="bex num">${(r.ex&&r.ex[b.lane]!=null)?esc(r.ex[b.lane]):""}</span></div>`).join("");
   const picks=r.picks.slice(0,5).map((p,i)=>
-    `<div class="pickrow${(r.result&&!r.result.status&&p.c===r.result.order)?' pwin':''}"><span class="prank num">${i+1}</span>
+    `<div class="pickrow${(r.result&&!r.result.status&&p.c===r.result.order)?' pwin':''}${_comboVoid(r,p.c)?' pvoid':''}"><span class="prank num">${i+1}</span>
       <span class="honmei">${comboChips(p.c,true)}</span>
       <span class="bar"><i style="width:${Math.min(100,p.p/r.picks[0].p*100)}%"></i></span>
-      <span class="bp num">${pct(p.p)}</span>${(()=>{const _o=decOddsText(r,p.c);return _o?`<span class="oddv num">${_o}</span>`:"";})()}</div>`).join("");
+      <span class="bp num">${pct(p.p)}</span>${_pickOdds(r,p.c)}</div>`).join("");
   return `<div class="race" data-r="${v.code}-${r.no}">
       <div class="racehead">
         <span class="rno num">${r.no}R${showVen&&v?`<span class="rven">${esc(v.name)}</span>`:""}</span>
@@ -573,7 +580,7 @@ function raceCard(r,v,showVen){
         ${r.weather?`<div class="sec">水面気象情報${r.live_at?" "+esc(r.live_at)+"現在":""}</div><div class="wxinfo">気温${wfmt(r.weather.temp)}℃　${esc(r.weather.sky||"")}　風速${r.weather.wspd??"-"}m${windArrow(r.weather.wdir)}　水温${wfmt(r.weather.wtemp)}℃　波高${r.weather.wave??"-"}cm</div>`:""}
         ${axisTable(r)}
         <div class="boatrow sechead"><span class="sectitle">勝率予測</span><span class="bh">ST</span><span class="bh">展示</span></div>${boats}
-        <div class="sec">3連単 推奨買い目 TOP5</div>${picks}
+        <div class="sec">3連単 推奨買い目 TOP5</div>${_absNote(r)}${picks}
       </div></div>`;
 }
 function _todayTog(){
@@ -954,7 +961,7 @@ function renderModel(rep){
     ["的中率の%バッジ","AIの自己申告ではなく、過去全レースの実測的中率に補正(較正)した数値。金色は50%以上。設定タブの「表示的中率の検証」で実測との一致を毎朝確認している。"],
     ["候補","厳選プランの確率条件を満たし、締切15分前の最終判定(オッズ条件)を待っているレース。数値はまだ確定していない。「確定予定」に判定が行われる時刻を表示する。"],
     ["確定","締切15分前の時点でプラン対象に確定したレース。確定した内容と時刻はデータに記録され、以後の後出し変更はできない。"],
-    ["見送り","候補として表示したが、締切15分前の最終判定で条件を満たさず選ばなかったレース。理由は「3.1倍未満 ○倍」(オッズが下限割れ)、「確率低下 ○%→○%」(展示を反映した再予測でTOP3合計確率が"+top3pMinPct+"%を割った)、「オッズ未取得」(判定時にオッズを取得できておらず、3.1倍以上を確かめられなかった)のいずれか。候補に出した以上、選ばなかったレースも理由とともに残す。"],
+    ["見送り","候補として表示したが、締切15分前の最終判定で条件を満たさず選ばなかったレース。理由は「3.1倍未満 ○倍」(オッズが下限割れ)、「確率低下 ○%→○%」(展示を反映した再予測でTOP3合計確率が"+top3pMinPct+"%を割った)、「オッズ未取得」(判定時にオッズを取得できておらず、3.1倍以上を確かめられなかった)、「欠場 ○号艇」(買い目に欠場艇が含まれ、返還になる)のいずれか。候補に出した以上、選ばなかったレースも理由とともに残す。"],
     ["厳選プラン","厳選3点買い(100円×3点)。締切15分前のオッズで3点すべて3.1倍以上のレースだけを選ぶ。5R以降のみ。的中実績は、締切15分前に確定する今の方式になった2026年8月4日以降を集計している。締切を過ぎてから判定したレースは実績に数えず、的中は確定した時点の買い目で数える。2026年10月6日からは、判定の直前に取り直したオッズを使っている(それ以前は締切の約50分前に取得したオッズで判定していた)。取り直せなかった時は、取得済みのオッズで判定する。"+_lossNote(true)],
     ["払戻の目安","厳選が確定してから結果が出るまで表示する幅。判定時(締切15分前)のオッズに、過去の厳選相当レースで実際に起きた締切までの変動を掛けたもの。過去のおよそ半分はこの幅に収まり、4回に1回ほどはこれより下がった。保証ではない。幅は、判定の直前にオッズを取り直す方式(2026年10月6日〜)の実績324点から2026年12月2日に作り直した。締切までにオッズは中央値で約14%下がる。"],
     ["矢印つきの倍率(4.5→2.9倍)","左が判定した時点(締切15分前)のオッズ、右が実際の払戻。判定は左の値で行っている。締切間際に人気が集まるとオッズは下がるため、この2つは一致しないことがある。"],
@@ -1013,7 +1020,7 @@ const GEN_STARTS=[[6,144],[5,108],[4,98],[3,78],[2,62],[1,1]];
 // いま動いているこの画面の通し番号。sw.js の CACHE(kyotei-ai-v<番号>)と必ず同じ数字にする(テストが確かめる)。
 // 以前は表示のたびに配信中の sw.js から番号を読んでいたので、開いたままの古い画面でも新しい版の番号が出て、
 // スクリーンショットでの調査の時に「どの版が動いているか」が分からなかった(2026-12-26 に是正)。
-const APP_BUILD=178;
+const APP_BUILD=179;
 const _verLabel=n=>{const g=GEN_STARTS.find(x=>n>=x[1])||[1,1];return `v${g[0]}.${n-g[1]}`;};
 async function _renderAppVer(){
   const hv=document.getElementById("hdrVer"), el=document.getElementById("appVer");

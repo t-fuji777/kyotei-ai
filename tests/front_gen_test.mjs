@@ -72,7 +72,7 @@ function makeEnv() {
     fetch() { return new Promise(() => {}); }, atob, Uint8Array, URL,
   });
   vm.runInContext(head + "\n" + oddsFn + "\n" + senFns + "\n" + todayFns + "\n" + accFns + "\n" + modelFn
-    + "\nthis.__api={SENGEN_CFG_BY_GEN,raceGen,sengenCfgFor,sengenOk,_tb,calT5,calT3,actLbl,cumCls,modelGenStarts,renderModel,renderAcc,renderToday,renderSengen,_jstToday,VIEW,"
+    + "\nthis.__api={SENGEN_CFG_BY_GEN,raceGen,sengenCfgFor,sengenOk,_tb,calT5,calT3,actLbl,cumCls,modelGenStarts,renderModel,renderAcc,renderToday,renderSengen,_jstToday,_absLanes,_comboVoid,VIEW,"
     + "CAL_T5L,CAL_T3L,setCalib:c=>{CALIB=c;VIEW.calib=c;},setPred:p=>{pred=p;},setLatest:d=>{latestDate=d;},setMode:m=>{todayMode=m;},setVenue:v=>{selVenue=v;}};", ctx);
   const api = ctx.__api;
   const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -87,7 +87,7 @@ function race(o = {}) {
   const r = { no: o.no != null ? o.no : 7, picks: [
     { c: "1-2-3", p: +(t3 * 0.5).toFixed(4) }, { c: "1-3-2", p: +(t3 * 0.3).toFixed(4) }, { c: "1-2-4", p: +(t3 * 0.2).toFixed(4) },
     { c: "1-4-2", p: +((t5 - t3) * 0.6).toFixed(4) }, { c: "2-1-3", p: +((t5 - t3) * 0.4).toFixed(4) }] };
-  for (const k of ["g", "tk", "att", "odds", "result", "ph", "os", "live", "st_ex", "deadline"]) if (k in o) r[k] = o[k];
+  for (const k of ["g", "tk", "att", "odds", "result", "ph", "os", "live", "st_ex", "deadline", "ab", "absent", "rs", "qc"]) if (k in o) r[k] = o[k];
   return r;
 }
 
@@ -425,6 +425,24 @@ function race(o = {}) {
   A.setMode("time"); A.setVenue(null);
   A.renderToday();
   eq("H3 当日予測: 展示反映の印は live のレースの1つだけ", (env.main.innerHTML.match(/展示反映/g) || []).length, 1);
+  // 欠場艇: 周回が見た欠場(ab)・再予測で外した欠場(absent)のどちらも、その艇を含む買い目を「返還」と出し、注記を添える。
+  // 再予測より先に確定したレースは朝の買い目のまま残るので、欠場艇を含む買い目が画面に残る(v179 で表示を足した)
+  eq("H4 欠場艇の集合(ab と absent の両方。数値でも文字でも)", [...A._absLanes({ ab: [3], absent: ["5"] })].sort(), ["3", "5"]);
+  check("H4 欠場艇を含む買い目だけ返還", A._comboVoid({ ab: [3] }, "1-2-3") && !A._comboVoid({ ab: [3] }, "1-2-4") && !A._comboVoid({}, "1-2-3"));
+  const P4 = { date: today, model_gen: 2, venues: [{ code: 12, name: "住之江", races: [
+    mk(5, { ab: [3], deadline: "23:59", odds: { t3: { "1-2-3": 9.9, "1-3-2": 9.9, "1-2-4": 9.9 } } }),
+    mk(6, { deadline: "23:59" }),
+    mk(7, { tk: 0, qc: 1, rs: "欠場 3号艇", ab: [3], deadline: "23:59" })] }] };
+  A.setPred(P4); A.setLatest(today);
+  A.renderSengen();
+  const h4 = env.main.innerHTML;
+  eq("H4 厳選一覧: 注記は欠場のあるレース(確定1・見送り1)にだけ出す", (h4.match(/3号艇は欠場です/g) || []).length <= 2 && (h4.match(/3号艇は欠場です/g) || []).length >= 1, true);
+  check("H4 厳選一覧: 欠場艇を含む買い目(1-2-3 と 1-3-2)は返還、含まない買い目は返還にしない", (h4.match(/class="oddv">返還/g) || []).length >= 2 && h4.includes("pvoid"), String((h4.match(/class="oddv">返還/g) || []).length));
+  check("H4 厳選一覧: 見送りの理由「欠場 3号艇」が一覧に出る", h4.includes("欠場 3号艇"), "");
+  A.setMode("time"); A.setVenue(null);
+  A.renderToday();
+  const h4t = env.main.innerHTML;
+  check("H4 当日予測: 注記と返還が出る(TOP5 のうち 3号艇を含む3点)", h4t.includes("3号艇は欠場です") && (h4t.match(/class="oddv">返還/g) || []).length >= 3, String((h4t.match(/class="oddv">返還/g) || []).length));
   A.setPred(null); A.setLatest("20261002");
 }
 

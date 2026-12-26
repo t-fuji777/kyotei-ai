@@ -473,4 +473,19 @@ class _Seq(dict):
 R, out, calls = run([race(5, "12:14", LOW)], ["--results-only"], fetched_t3=_Seq({5: 1}), switches=ON)
 assert R[5].get("tk") == 1 and R[5]["os"]["1-2-3"] == 9.9 and R[5]["odds"].get("jt"), R[5]
 print("11b ok: a single empty page is re-checked once before giving up")
+
+# 12) 欠場艇を含む買い目が上位3点にあれば、オッズが条件を満たしていても厳選にしない(その買い目は返還になる)。
+#     再予測より先に打刻を迎えたレースは朝の買い目のまま。周回が直前情報で見た欠場艇は r["ab"] に残っている。
+START = datetime(2026, 10, 1, 12, 0, 0, tzinfo=JST)
+r5 = race(5, "12:14", HIGH); r5["ab"] = [3]                      # 上位3点 1-2-3 / 1-3-2 / 2-1-3 は全て3号艇を含む
+r6 = race(6, "12:14", HIGH); r6["ab"] = [6]                      # 6号艇は上位3点に居ない
+r7 = race(7, "12:14", HIGH); r7["absent"] = [3]                  # 再予測が残す印(absent)でも同じ扱い
+r8 = race(8, "12:14", HIGH, top3p=0.30); r8["ab"] = [3]          # 候補でないレースには理由を書かない
+R, out, calls = run([r5, r6, r7, r8], ["--results-only"], fetched_t3={5: HIGH, 6: HIGH, 7: HIGH}, switches=ON)
+assert R[5].get("tk") == 0 and R[5].get("rs") == "欠場 3号艇", (R[5].get("tk"), R[5].get("rs"))
+assert R[6].get("tk") == 1 and "rs" not in R[6], (R[6].get("tk"), R[6].get("rs"))
+assert R[7].get("tk") == 0 and R[7].get("rs") == "欠場 3号艇", (R[7].get("tk"), R[7].get("rs"))
+assert R[8].get("tk") == 0 and "rs" not in R[8], R[8].get("rs")
+assert R[5].get("ab") == [3], "見た欠場艇の記録は残す"
+print("12 ok: a pick that contains a withdrawn boat is never confirmed")
 print("ALL OK")

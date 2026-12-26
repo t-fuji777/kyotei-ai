@@ -234,6 +234,9 @@ def test_auto_update():
     # ループ本体は触っていない: 代行経路(self_heal)は build_calib を呼び、docs(calib.json)を add する
     run = steps_of(doc, "loop")[-1]["run"]
     assert "python scripts/build_calib.py || true" in run and "git add data/races data/fan docs" in run, "self_heal: 較正表の作成と add"
+    # 自己復旧は、当日ファイルが無い時だけでなく「あるが会場が空」の時も働く(番組表の公開が遅れた日)
+    assert 'day_missing "docs/predictions/$YMD.json"; then' in run and "day_missing() {" in run, "self_heal の起動条件"
+    assert '[ ! -f "docs/predictions/$YMD.json" ] &&' not in run, "ファイルの有無だけで見る古い条件が残っている"
     assert "python scripts/model_store.py fetch || true" in run
     assert doc["jobs"]["loop"]["timeout-minutes"] == 320
     print("  auto-update.yml OK")

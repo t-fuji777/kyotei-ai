@@ -2,7 +2,7 @@
 import sys, json
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
-from common import parse_b
+from common import parse_b, parse_b_racer_line
 
 SAMPLE = """STARTB
 22BBGN
@@ -60,4 +60,15 @@ assert a == {"lane": 1, "toban": 4262, "name": "馬場貴也", "age": 36, "branc
 b6 = races[1]["racers"][5]
 assert b6["toban"] == 4387 and b6["motor_no"] == 66 and b6["boat_no"] == 108 and b6["boat_in2"] == 30.61, b6
 assert r1["deadline"] == "10:32" and r1["distance"] == 1800
+
+# 勝率が 10.00(2桁)の行。当地勝率が 10.00 だと前後の数字と空白なしでつながる(2026-10-21 浜名湖 4R の実物の行)。
+# 以前はこの行を読めず、その選手が出るレースが丸ごと落ちていた(予測にも成績データにも入らない)。
+x = parse_b_racer_line("5 4472尾嶋一広39兵庫56A1 6.60 50.4110.00100.00 21 34.74 15 44.44             11")
+assert x == {"lane": 5, "toban": 4472, "name": "尾嶋一広", "age": 39, "branch": "兵庫",
+             "weight": 56, "class": "A1", "nat_win": 6.60, "nat_in2": 50.41,
+             "loc_win": 10.00, "loc_in2": 100.00, "motor_no": 21, "motor_in2": 34.74,
+             "boat_no": 15, "boat_in2": 44.44}, x
+# 全国勝率が 10.00 の形(新人の初戦などで起こりうる)と、当地が 0.00 の形も読める
+y = parse_b_racer_line("1 4472尾嶋一広39兵庫56A110.00100.00 0.00  0.00 21 34.74 15 44.44             11")
+assert y and y["nat_win"] == 10.00 and y["nat_in2"] == 100.00 and y["loc_win"] == 0.0 and y["loc_in2"] == 0.0, y
 print("ALL OK")

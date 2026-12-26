@@ -715,7 +715,8 @@ def predict_live(ymd, meta=None, models=None, sengen=None, window=False):
 # os は判定時点の板(締切後に上書きされる odds.t3 と違い不変)。今はデータを貯め始めた
 # 段階で、消費側は docs/index.html の表示のみ。集計側(recompute_sengen/update_results/
 # build_calib)は依然 odds.t3 を読むため、そちらの移行は os が溜まってから行う。
-_OBSERVED_FIELDS = ("result", "odds", "st_ex", "ex", "weather", "wind", "wave",
+# ab は周回(update_all._fill_st_ex)が直前情報で見た欠場艇(買い目から外したかどうかとは別の、見たままの記録)。
+_OBSERVED_FIELDS = ("result", "odds", "st_ex", "ex", "weather", "wind", "wave", "ab",
                     "tk", "mt", "pt", "rs", "os", "att", "qc", "qp", "ph", "pr")
 # model-output fields; never re-issue them for a race already gone live
 # (exhibition-based) or finished (its result was scored against those picks).
@@ -847,6 +848,8 @@ def main():
         if _existing_has_venues(ymd):
             print(f"live: B(番組表)取得不可だが既存の{ymd}.jsonにvenuesあり; 上書きせずskip")
             return
+        # ここへ来るのは番組表のファイルがまだ置かれていない時(404)だけ。通信の失敗や拒否(403)は
+        # download_day が例外を上げて、何も書かずに落ちる。
         # 早朝(10時前)の未取得は「未公開」とみなし、空ファイルを書かずに終了する。
         # dailyを番組表公開(当日早朝)の直後に着弾させる設計のため、公開前に着弾した回が
         # 空の予測を公開すると、アプリが前日表示より悪い「レース無し」表示になり、
@@ -855,6 +858,11 @@ def main():
         # 再生成)の時だけは従来通り書く。
         if datetime.now(JST).hour < 10 and "--date" not in sys.argv:
             print(f"B(番組表)未公開({ymd}): 早朝のため空ファイルを書かずに終了。次の回で再試行")
+            return
+        # 10時以降も未公開で、空の当日ファイルが既にある時は書き直さない(周回の自己復旧が10分おきに
+        # 呼ぶので、書き直すと生成時刻だけ変わったコミットが増え続ける)。公開されれば次の回が中身を書く。
+        if (ROOT / "docs" / "predictions" / f"{ymd}.json").exists() and "--date" not in sys.argv:
+            print(f"::warning::B(番組表)が {ymd} の10時以降も未公開。空の当日ファイルはそのまま。次の回で再試行")
             return
         out["note"] = "本日の番組表が取得できませんでした(開催なし or 未公開)"
         write(out, ymd)

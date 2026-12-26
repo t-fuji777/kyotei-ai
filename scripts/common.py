@@ -352,8 +352,19 @@ def stamp_plans(race, vcode, res=None, now_hhmm=None, late=False):
     tk = 0
     take_below = []  # 竹: 実効オッズが下限3.1倍未満だったピックのeff_odds値
     take_missing = False  # 上位3点のどれかのオッズが取得できていない
+    # 欠場艇(周回が直前情報で見た race["ab"]、再予測で買い目から外した race["absent"])を含む買い目が
+    # 上位3点にあれば成立させない(その買い目は返還になる。2026-12-27)。再予測済みのレースは欠場艇が
+    # 買い目から外れているので当たらない。当たるのは、再予測より先に打刻を迎えて朝の買い目のままのレース。
+    # 今までは「欠場艇の買い目は板から消えているのでオッズ未取得になる」ことに頼っていたが、発売の途中で
+    # 欠場が決まると板にオッズが残る(2026-10-09 唐津3R)。結果確定後の呼び出し(res あり)では見ない。
+    gone = set()
+    if res is None:
+        for _k in ("ab", "absent"):
+            for _l in (race.get(_k) or []):
+                gone.add(str(_l))
+    take_absent = sorted({b for c in picks[:3] for b in c.split("-") if b in gone}) if take_quasi else []
     if take_quasi:
-        ok = True
+        ok = not take_absent
         for c in picks[:3]:
             o = eff_odds(c)
             if o is None:
@@ -410,7 +421,10 @@ def stamp_plans(race, vcode, res=None, now_hhmm=None, late=False):
         race["pt"] = now_hhmm
 
     if tk != 1 and "rs" not in race:
-        if take_quasi and take_below:
+        if take_quasi and take_absent:
+            # 画面(index.html)は先頭の「欠場」で拾う
+            race["rs"] = "欠場 " + "・".join(take_absent) + "号艇"
+        elif take_quasi and take_below:
             # 文言の「3.1倍未満」は画面(index.html)が先頭一致で拾う。min_odds はどの世代も 3.1 なので
             # 固定の文字列のまま。世代で min_odds を変える時は、この文言と画面の両方を直すこと。
             race["rs"] = f"3.1倍未満 {min(take_below):.1f}倍"
@@ -546,9 +560,12 @@ def split_venues(text: str, kind: str):
 
 # ---------------- B(番組表) ----------------
 RE_B_HEAD = re.compile(r"^\s*(\d{1,2})R\s+(.+?)\s+H(\d+)m\s*電話投票締切予定(\d{1,2}:\d{2})")
+# 勝率は2桁(10.00)まで読む。以前は1桁だけで、当地勝率が 10.00 の選手(その会場で全勝)の行を読めず、
+# その選手が出るレースが丸ごと落ちていた(予測にも成績データにも入らない。1節の間ずっと、1日1〜2レース。
+# 2021年〜2026-12 で 232レース。例: 2026-10-21 浜名湖 4R・11R「 6.60 50.4110.00100.00」。2026-12-27 に直した)。
 RE_B_TAIL = re.compile(
-    r"^\s*(\d\.\d\d)\s*(\d{1,3}\.\d\d)"      # 全国勝率 全国2率
-    r"\s*(\d\.\d\d)\s*(\d{1,3}\.\d\d)"        # 当地勝率 当地2率
+    r"^\s*(\d{1,2}\.\d\d)\s*(\d{1,3}\.\d\d)"      # 全国勝率 全国2率
+    r"\s*(\d{1,2}\.\d\d)\s*(\d{1,3}\.\d\d)"        # 当地勝率 当地2率
     r"\s*(\d{1,3})\s*(\d{1,3}\.\d\d)"          # モーターNO 2率
     r"\s*(\d{1,3})\s*(\d{1,3}\.\d\d)"          # ボートNO 2率
 )

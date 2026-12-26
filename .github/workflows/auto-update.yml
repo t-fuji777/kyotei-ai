@@ -168,8 +168,16 @@ jobs:
           # ジョブ先頭の1回きりだと、7:00前に着弾して待機していた回では働かないため
           # ループ内で判定する。番組表が未公開なら predict_today は何も書かずに終わるので、
           # 10分おきに再試行する。
+          # 当日ファイルが「あるが会場が1つも無い」時も、無いのと同じに扱う(day_missing)。番組表の公開が
+          # 10時より後になった日は predict_today が空の当日ファイルを書くので、ファイルの有無だけで
+          # 見ていると、公開された後も誰も作り直さなかった(2026-12-27 に直した)。読めないファイルも同じ扱い。
+          day_missing() {
+            [ -f "$1" ] || return 0
+            python -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1], encoding='utf-8')).get('venues') else 1)" "$1" 2>/dev/null && return 1
+            return 0
+          }
           self_heal() {
-            echo "self-heal: 当日の予測ファイルが無い。朝次処理を代行する"
+            echo "self-heal: 当日の予測ファイルが無い(または会場が空)。朝次処理を代行する"
             python scripts/fetch_fan.py --latest || true
             python scripts/update_results.py || true
             python scripts/build_calib.py || true
@@ -195,7 +203,7 @@ jobs:
             # 予約を置いているため)。待機中も5時間キャップは進むので、引き継ぎは従来通り。
             if [ "$HM" -lt 420 ]; then echo "before 7:00 JST, waiting"; sleep 60; continue; fi
             YMD=$(TZ=Asia/Tokyo date +%Y%m%d)
-            if [ ! -f "docs/predictions/$YMD.json" ] && [ "$HM" -ge 440 ] && [ $(( $(date +%s) - HEAL_AT )) -ge 600 ]; then
+            if [ "$HM" -ge 440 ] && [ $(( $(date +%s) - HEAL_AT )) -ge 600 ] && day_missing "docs/predictions/$YMD.json"; then
               self_heal
               HEAL_AT=$(date +%s)
             fi

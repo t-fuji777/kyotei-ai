@@ -39,7 +39,7 @@ from common import race_gen
 
 # 観測項目と買い目一式は predict_today と同じ並び(あちらが正)。ここに写すのは、merge_dayfile を
 # 周回の bash から単独で呼ぶため(pandas などを読む predict_today を import しない)。
-_OBSERVED_FIELDS = ("result", "odds", "st_ex", "ex", "weather", "wind", "wave",
+_OBSERVED_FIELDS = ("result", "odds", "st_ex", "ex", "weather", "wind", "wave", "ab",
                     "tk", "mt", "pt", "rs", "os", "att", "qc", "qp", "ph", "pr")
 _PICK_FIELDS = ("picks", "boats", "conf", "fuku", "sengen", "live", "live_at", "g", "absent")
 # 打刻系(first-wins・不変)。両方にあれば先に push された側(theirs)を残す

@@ -33,6 +33,9 @@ SHARE5 = [0.35, 0.25, 0.18, 0.12, 0.10]   # 上位5点の確率の配分(top3p =
 # main 枝 scripts/build_calib.py(d75435d46)の bin_index / weighted_pav / build_table / cal_pct /
 # summarize_bands / build_verify / load_races を、世代を知らないまま写したもの。
 # 新しいコードの世代1の数字が、この算法と1つも違わないことを見張る。
+# 2026-12-27: 両端のビンの点を置く位置だけ、区間の真ん中から「そのビンのレースの生値の平均」に変えた
+# (ref_mean_x。真ん中に置くと、強いレースの表示が実際より低く、弱いレースの表示が実際より高く出ていた)。
+# 率(y)と内側のビンの位置は今までと1つも違わない。
 
 REF_T5 = [(0, 15), (15, 20), (20, 25), (25, 30), (30, 35), (35, 40), (40, 45), (45, 50), (50, 100)]
 REF_T3 = [(0, 10), (10, 15), (15, 20), (20, 25), (25, 30), (30, 36), (36, 100)]
@@ -86,17 +89,30 @@ def ref_counts(races, k, bins):
     return stats
 
 
-def ref_table_from_counts(stats, bins):
+def ref_mean_x(races, k, bins):
+    """両端のビン(最初と最後)に入ったレースの生値(%)の平均。レースが無ければそのビンは None。"""
+    got = {0: [], len(bins) - 1: []}
+    for r in races:
+        i = ref_bin_index(ref_topk(r["picks"], k) * 100, bins)
+        if i in got:
+            got[i].append(ref_topk(r["picks"], k) * 100)
+    return {i: (round(sum(v) / len(v), 1) if v else None) for i, v in got.items()}
+
+
+def ref_table_from_counts(stats, bins, ends=None):
+    """ends: ref_mean_x の戻り値(両端のビンの位置)。渡さなければ全部のビンが区間の真ん中。"""
     adopted = [(i, n, h) for i, (n, h) in enumerate(stats) if n >= 25]
     if not adopted:
         return []
     fitted = ref_pav([(n, (h / n) * 100.0) for (_, n, h) in adopted])
     centers = [(bins[i][0] + bins[i][1]) / 2.0 for (i, _, _) in adopted]
+    if ends:
+        centers = [ends[i] if ends.get(i) is not None else c for (i, _, _), c in zip(adopted, centers)]
     return [[c, round(v, 1)] for c, v in zip(centers, fitted)]
 
 
 def ref_table(races, k, bins):
-    return ref_table_from_counts(ref_counts(races, k, bins), bins)
+    return ref_table_from_counts(ref_counts(races, k, bins), bins, ref_mean_x(races, k, bins))
 
 
 def ref_cal_pct(p, tbl):
@@ -377,10 +393,11 @@ def test_gen2_table_is_seed_plus_production():
         bins = BC.BINS_BY_GEN[2][k]
         pc = ref_counts(pe if early else pl, k, bins)
         stats = [[sn + pn, sh + ph] for (sn, sh), (pn, ph) in zip(seed["bins"][key], pc)]
-        expect = ref_table_from_counts(stats, bins)
+        ends = ref_mean_x(pe if early else pl, k, bins)      # 両端の位置は本番のレースの平均(種は件数だけ)
+        expect = ref_table_from_counts(stats, bins, ends)
         assert out["gens"]["2"][key] == expect, (key, out["gens"]["2"][key], expect)
         assert out[key] == expect, key
-        assert out["gens"]["2"][key] != ref_table_from_counts(pc, bins), "本番だけの表とは違う(種が効いている)"
+        assert out["gens"]["2"][key] != ref_table_from_counts(pc, bins, ends), "本番だけの表とは違う(種が効いている)"
     g2 = out["gens"]["2"]
     assert g2["races"] == 240 and out["races"] == 240, "races は本番の世代2のレース数(種は入れない)"
     assert g2["verify"] == ref_verify(prod, g2["t5e"], g2["t5l"]), "verify は本番のレースだけ"
@@ -505,15 +522,44 @@ def test_gens_shape():
             tbl = entry[k]
             assert isinstance(tbl, list) and all(isinstance(pt, list) and len(pt) == 2 for pt in tbl), (g, k)
             xs = [pt[0] for pt in tbl]
-            assert xs == sorted(xs) and all(x in centers[int(g)][k] for x in xs), (g, k, xs)
+            bk = BC.BINS_BY_GEN[int(g)][BC._TABLE_SPEC[k][0]]
+            ends_ok = lambda x: bk[0][0] <= x < bk[0][1] or bk[-1][0] <= x < bk[-1][1]   # 両端は平均の位置
+            assert xs == sorted(xs) and len(set(xs)) == len(xs), (g, k, xs)
+            assert all(x in centers[int(g)][k] or ends_ok(x) for x in xs), (g, k, xs)
             ys = [pt[1] for pt in tbl]
             assert ys == sorted(ys), "PAV で単調非減少"
     assert "seed" not in out["gens"]["1"] and set(out["gens"]["2"]["seed"]) == {"races", "weight", "applied", "built_from"}
     # 世代2の表には世代2にしかない中央値(52.5 / 57.5 / 80.0 など)が出る
     assert 57.5 in [pt[0] for pt in out["gens"]["2"]["t5l"]]
     # 世代1の表に世代2の中央値は出ない
-    assert all(pt[0] in centers[1]["t5l"] for pt in out["gens"]["1"]["t5l"])
+    assert all(pt[0] in centers[1]["t5l"] or pt[0] < 15 or pt[0] >= 50 for pt in out["gens"]["1"]["t5l"])
+    assert not any(pt[0] in (52.5, 57.5) for pt in out["gens"]["1"]["t5l"])
     assert re.match(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\+09:00$", out["updated_at"])
+
+
+def test_end_bins_sit_at_the_mean_of_their_races():
+    """両端のビンの点は、そのビンのレースの生値の平均に置く。区間の真ん中(75 など)に置くと、画面は手前の点との
+    間を直線でつなぐので、ビンの内側の端に固まっているレースに、そのビンの率より低い(高い)数字が出てしまう。"""
+    bins = [(0, 15), (15, 20), (20, 100)]
+
+    def rows(x, n, hits):
+        return [{"no": 7, "picks": [{"c": "1-2-3", "p": x / 100.0}], "order": "1-2-3" if i < hits else "6-5-4"}
+                for i in range(n)]
+    races = rows(12.0, 30, 3) + rows(14.0, 30, 3) + rows(17.0, 40, 8) + rows(22.0, 60, 18) + rows(26.0, 20, 6)
+    tbl = BC.build_table(races, 1, bins)
+    assert tbl == [[13.0, 10.0], [17.5, 20.0], [23.0, 30.0]], tbl
+    # 最後のビンのレース(生値 22〜26)には、そのビンの率 30% がそのまま出る。真ん中(60)に置いた表では 21% だった
+    assert BC.cal_pct(0.22, tbl) == 28 and BC.cal_pct(0.26, tbl) == 30, (BC.cal_pct(0.22, tbl), BC.cal_pct(0.26, tbl))
+    old = BC.table_from_counts(BC.bin_counts(races, 1, bins), bins)
+    assert old == [[7.5, 10.0], [17.5, 20.0], [60.0, 30.0]] and BC.cal_pct(0.22, old) == 21, old
+    # 最初のビンも同じ(生値 12〜14 のレースに 17% ではなく 10% 前後が出る)
+    assert BC.cal_pct(0.13, tbl) == 10 and BC.cal_pct(0.13, old) == 16, (BC.cal_pct(0.13, tbl), BC.cal_pct(0.13, old))
+    # 本番のレースがそのビンに無い(種だけ)時は真ん中のまま。内側のビンは常に真ん中
+    seeded = BC.build_table(rows(17.0, 40, 8), 1, bins, seed=[[100, 10], [0, 0], [100, 30]], seed_weight=1.0)
+    assert seeded == [[7.5, 10.0], [17.5, 20.0], [60.0, 30.0]], seeded
+    # x は必ず昇順で重ならない(両端の平均はそのビンの範囲の中にある)
+    xs = [p[0] for p in tbl]
+    assert xs == sorted(set(xs))
 
 
 def test_seed_from_predictions_and_seed_file_shape():
