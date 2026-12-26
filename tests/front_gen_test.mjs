@@ -47,6 +47,7 @@ function cut(a, b) {
 // 取り出す範囲: 定数と判定の関数(sengenOk まで)/ pickOdds / 当日予測(raceCard〜renderToday)/ 的中実績(todayStats, renderAcc)/ 設定タブ(renderModel)
 const head = cut("const $=", "function fitRtype()");
 const oddsFn = cut("function pickOdds(", "function renderSengen()");
+const senFns = cut("function renderSengen()", "function _stampEta(deadline)");
 const todayFns = cut("function _stampEta(deadline)", "function todayStats()");
 const accFns = cut("function todayStats()", "function positionAccSticky()");
 const modelFn = cut("function renderModel(rep)", "// 画面診断");
@@ -70,12 +71,12 @@ function makeEnv() {
     positionAccSticky() {}, renderPushSection() {}, _renderAppVer() {}, _appReload() {}, _screenInfo() { return "-"; }, _lossNote() { return ""; }, fitRtype() {},
     fetch() { return new Promise(() => {}); }, atob, Uint8Array, URL,
   });
-  vm.runInContext(head + "\n" + oddsFn + "\n" + todayFns + "\n" + accFns + "\n" + modelFn
-    + "\nthis.__api={SENGEN_CFG_BY_GEN,raceGen,sengenCfgFor,sengenOk,_tb,calT5,calT3,actLbl,cumCls,modelGenStarts,renderModel,renderAcc,renderToday,VIEW,"
+  vm.runInContext(head + "\n" + oddsFn + "\n" + senFns + "\n" + todayFns + "\n" + accFns + "\n" + modelFn
+    + "\nthis.__api={SENGEN_CFG_BY_GEN,raceGen,sengenCfgFor,sengenOk,_tb,calT5,calT3,actLbl,cumCls,modelGenStarts,renderModel,renderAcc,renderToday,renderSengen,_jstToday,VIEW,"
     + "CAL_T5L,CAL_T3L,setCalib:c=>{CALIB=c;VIEW.calib=c;},setPred:p=>{pred=p;},setLatest:d=>{latestDate=d;},setMode:m=>{todayMode=m;},setVenue:v=>{selVenue=v;}};", ctx);
   const api = ctx.__api;
   const strip = (h) => String(h || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  return { api, main, byId, text: () => strip(main.innerHTML), idText: (id) => strip(byId[id] && byId[id].innerHTML) };
+  return { api, main, byId, bySel, text: () => strip(main.innerHTML), idText: (id) => strip(byId[id] && byId[id].innerHTML), selText: (q) => strip(bySel[q] && bySel[q].innerHTML) };
 }
 const env = makeEnv();
 const A = env.api;
@@ -86,7 +87,7 @@ function race(o = {}) {
   const r = { no: o.no != null ? o.no : 7, picks: [
     { c: "1-2-3", p: +(t3 * 0.5).toFixed(4) }, { c: "1-3-2", p: +(t3 * 0.3).toFixed(4) }, { c: "1-2-4", p: +(t3 * 0.2).toFixed(4) },
     { c: "1-4-2", p: +((t5 - t3) * 0.6).toFixed(4) }, { c: "2-1-3", p: +((t5 - t3) * 0.4).toFixed(4) }] };
-  for (const k of ["g", "tk", "att", "odds", "result"]) if (k in o) r[k] = o[k];
+  for (const k of ["g", "tk", "att", "odds", "result", "ph", "os", "live", "st_ex", "deadline"]) if (k in o) r[k] = o[k];
   return r;
 }
 
@@ -100,6 +101,9 @@ function race(o = {}) {
   // 表示版は sw.js の通し番号から自動で決まる(GEN_STARTS)。165 なら v6.21
   const gs = script.match(/const GEN_STARTS=(\[[^\]]*\][^;]*);/);
   check("S2 GEN_STARTS の表がある", !!gs);
+  // 画面に出す版は index.html の APP_BUILD(いま動いている画面の番号)。sw.js の番号と同じでなければならない
+  const ab = script.match(/const APP_BUILD=(\d+);/);
+  check("S2 index.html の APP_BUILD と sw.js の CACHE の番号が同じ", !!ab && !!m && ab[1] === m[1], (ab && ab[1]) + " vs " + (m && m[1]));
   if (gs && m) {
     const tbl = JSON.parse(gs[1]);
     const n = +m[1], g = tbl.find((x) => n >= x[1]) || [1, 1];
@@ -264,6 +268,11 @@ function race(o = {}) {
   check("M1 学習期間・学習行数・高確率帯・特徴量が出る", env.text().includes("20210611 - 20261005") && env.text().includes("1,234,567") && env.text().includes("52.3% (23.5R/日)") && env.text().includes("a 300"), env.text());
   check("M1 世代の無い報告(世代1)には「モデル」(世代2の説明)の行を出さない(今の文言のまま)", !env.text().includes("世代2:") && !env.text().includes("特徴量153個"), env.text());
   check("M1 プラン条件の文言は今のまま(36%・3.1倍。段階Bで差し替え)", env.text().includes("TOP3合計確率36%以上"));
+  // 用語説明「見送り」の確率のしきい値は、報告の世代の値(世代1 36%・世代2 45%)。2026-12-26 までは 36% 固定で、世代2でも 36% と出ていた
+  check("M1 用語「見送り」のしきい値は世代1の報告なら 36%", env.text().includes("TOP3合計確率が36%を割った") && !env.text().includes("45%を割った"), env.text().slice(0, 300));
+  A.renderModel(Object.assign({}, base, { gen: 2 }));
+  check("M1 用語「見送り」のしきい値は世代2の報告なら 45%", env.text().includes("TOP3合計確率が45%を割った") && !env.text().includes("36%を割った") && env.text().includes("TOP3合計確率45%以上"), env.text().slice(0, 300));
+  A.renderModel(base);
   // 項目が欠ける・形が違う
   const variants = [
     ["period が文字列", Object.assign({}, base, { period: "2021-2026" }), "2021-2026"],
@@ -369,6 +378,54 @@ function race(o = {}) {
   A.renderModel({});
   check("A5 当日ファイルの model_gen が 2 なら、実績の行が無くても監視に更新日", env.text().includes("モデル更新日 2026-10-05(世代2)"), env.text());
   A.setPred(null); A.VIEW.acc = null;
+  // 年またぎ: 12月と翌年1月が別の月としてまとまり、新しい月が先に並ぶ。累計は両方の年を通した合計
+  const daysY = [day("20261230", { gen: 2 }), day("20261231", { gen: 2 }), day("20270101", { gen: 2 }), day("20270102", { gen: 2 })];
+  A.setLatest("20270102");
+  noThrow("A6 年をまたぐ的中実績が描ける", () => A.renderAcc({ days: daysY, total: total(daysY) }));
+  const tY = env.text();
+  check("A6 「27年1月」と「26年12月」の月見出しが出て、27年1月が先", tY.includes("27年1月") && tY.includes("26年12月") && tY.indexOf("27年1月") < tY.indexOf("26年12月"), tY.slice(0, 400));
+  check("A6 当月(27年1月)は開いていて日の行が出る(1日(金)・2日(土))", tY.includes("1日(金)") && tY.includes("2日(土)"), tY.slice(0, 600));
+  check("A6 累計は4日分の合計(全R 120/400)", tY.includes("120/400"), tY.slice(0, 400));
+  check("A6 モデル更新日は、年が違う時は年つき(2026/12/30)", tY.includes("モデル更新 2026/12/30"), tY.slice(0, 200));
+  A.setLatest("20261002");
+  // 実績を読み込めなかった時(null)は、その旨を出す(「まだありません」や速報だけの表にしない)
+  noThrow("A7 実績が null でも描ける", () => A.renderAcc(null));
+  check("A7 「読み込めませんでした」と出る", env.text().includes("的中実績を読み込めませんでした") && !env.text().includes("まだありません"), env.text());
+}
+
+// ================= H: 厳選一覧の見出しと「展示反映」の印 =================
+{
+  const hitRes = { order: "1-2-3", pay3t: 900 }, missRes = { order: "6-5-4", pay3t: 5000 };
+  const boatsH = [1, 2, 3, 4, 5, 6].map((l) => ({ lane: l, name: "選手" + l, cls: "A1", wp: 0.6 - l * 0.08 }));
+  const mk = (no, o) => Object.assign(race(Object.assign({ no, top3p: 0.5, g: 2, tk: 1, deadline: "12:00" }, o)), { boats: boatsH, fuku: { lane: 1, p: 0.9 }, type: "予選" });
+  const venues = [{ code: 12, name: "住之江", races: [
+    mk(5, { result: hitRes }),                      // 的中
+    mk(6, { result: missRes }),                     // 不的中
+    mk(7, { result: { status: "中止" } }),          // 中止(件数に入れない)
+    mk(8, { result: hitRes, ph: 1 }),               // 締切後の判定(件数に入れない)
+    mk(9, {}),                                      // 結果待ち(件数には入る)
+  ] }];
+  const today = A._jstToday();
+  check("H1 _jstToday は YYYYMMDD の8桁", /^20\d{6}$/.test(today), today);
+  A.setPred({ date: today, model_gen: 2, venues }); A.setLatest(today);
+  noThrow("H1 厳選一覧が描ける", () => A.renderSengen());
+  const h1 = env.selText("#todayMeta");
+  check("H1 当日は「本 日：3件」「的 中：1件」(中止と締切後の判定は数えず、内訳を添える)",
+    /本\s*日：\s*3件/.test(h1) && /的\s*中：\s*1件/.test(h1) && h1.includes("(ほか締切後の判定1件・中止1件)"), h1);
+  A.setPred({ date: "20261005", model_gen: 2, venues }); A.setLatest("20261005");
+  A.renderSengen();
+  const h2 = env.selText("#todayMeta");
+  check("H2 当日でない日付の一覧は「本日」と書かず日付(10/5)を書く", h2.includes("10/5：") && !/本\s*日/.test(h2), h2);
+  // 「展示反映」の印は、展示を反映して予測し直したレース(live)にだけ出す。展示の数字を表示用に足しただけ(st_ex のみ)では出さない
+  const P2 = { date: today, model_gen: 2, venues: [{ code: 12, name: "住之江", races: [
+    mk(5, { live: true, st_ex: { 1: ".10" }, deadline: "23:59" }), mk(6, { st_ex: { 1: ".10" }, deadline: "23:59" })] }] };
+  A.setPred(P2); A.setLatest(today);
+  A.renderSengen();
+  eq("H3 厳選一覧: 展示反映の印は live のレースの1つだけ", (env.main.innerHTML.match(/展示反映/g) || []).length, 1);
+  A.setMode("time"); A.setVenue(null);
+  A.renderToday();
+  eq("H3 当日予測: 展示反映の印は live のレースの1つだけ", (env.main.innerHTML.match(/展示反映/g) || []).length, 1);
+  A.setPred(null); A.setLatest("20261002");
 }
 
 console.log("");

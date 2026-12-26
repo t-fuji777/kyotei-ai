@@ -166,7 +166,7 @@ def test_stamp_plans_uses_the_race_gen():
             r1 = race(5)
             C.stamp_plans(r1, 1, None, "12:00")
             assert r1["tk"] == 1 and "rs" not in r1 and r1["pt"] == "12:00" and r1["mt"] == 0
-            assert r1["os"] == {c: 9.9 for c in COMBOS[:4]} and r1.get("pr")
+            assert r1["os"] == {c: 9.9 for c in COMBOS[:5]} and r1.get("pr")
             # 打刻で増える項目は今までと同じ(世代の印は打刻では書かない)
             assert set(r1) == {"no", "deadline", "type", "rn_full", "picks", "boats", "fuku", "odds",
                                "tk", "os", "mt", "pr", "att", "pt"}, sorted(r1)
@@ -178,7 +178,7 @@ def test_stamp_plans_uses_the_race_gen():
             r2 = race(5, g=2)
             C.stamp_plans(r2, 1, None, "12:00")
             assert r2["tk"] == 0 and "rs" not in r2 and "pr" not in r2 and r2["g"] == 2
-            assert r2["os"] == {c: 9.9 for c in COMBOS[:4]} and r2["att"] in (0, 1)
+            assert r2["os"] == {c: 9.9 for c in COMBOS[:5]} and r2["att"] in (0, 1)
             # g=2 でも 0.47 なら厳選
             r3 = race(5, top3p=0.47, g=2)
             C.stamp_plans(r3, 1, None, "12:00")

@@ -420,10 +420,18 @@ function renderSengen(){
   skipList.sort((a,b)=>(a.r.deadline||"99:99").localeCompare(b.r.deadline||"99:99"));
   {const _tm=$("#todayMeta");if(_tm){
     // 締切後に判定したレース(ph)は実績に数えないので、見出しの件数・的中からも外す(的中実績の速報と揃える)。
-    const cnt=list.filter(x=>!x.r.ph);
+    // 中止・不成立になったレースも数えない(的中実績は結果の出たレースだけを数える。2026-12-25 は確定6件のうち
+    // 3件が中止で、ここは「6件」、的中実績は「2/3」と食い違っていた)。
+    const _void=x=>!!(x.r.result&&x.r.result.status);
+    const cnt=list.filter(x=>!x.r.ph&&!_void(x));
     const hit=cnt.filter(x=>senHit(x.r)).length;
-    const late=list.length-cnt.length;
-    _tm.innerHTML=`<span class="tml">本　日：</span><span class="tmv">${cnt.length}件</span><span class="tmn">${late?"(ほか締切後の判定"+late+"件)":""}</span><span class="tml">的　中：</span><span class="tmv">${hit}件</span><span class="tmn"></span>`;
+    const late=list.filter(x=>x.r.ph).length;
+    const nvoid=list.filter(x=>!x.r.ph&&_void(x)).length;
+    const others=[late?"締切後の判定"+late+"件":"",nvoid?"中止"+nvoid+"件":""].filter(Boolean).join("・");
+    // 日付が変わってから朝の公開まで(0時〜2時頃。公開が遅れた朝はそれ以降も)は前日の一覧が出ているので、
+    // 「本日」ではなく日付を書く。
+    const dayLab=(String(pred.date)===_jstToday())?"本　日":_fmtMD(pred.date);
+    _tm.innerHTML=`<span class="tml">${dayLab}：</span><span class="tmv">${cnt.length}件</span><span class="tmn">${others?"(ほか"+others+")":""}</span><span class="tml">的　中：</span><span class="tmv">${hit}件</span><span class="tmn"></span>`;
   }}
   // 見送りカード: racebody無しの1行カード。買い目が無く展開する中身が無いため、
   // カード全体をタップで当日予測の該当レースへ移動する(jumpcard)。
@@ -483,7 +491,7 @@ function renderSengen(){
         <span class="rno num jump" data-vc="${v.code}" data-rn="${r.no}"><span class="rnum">${r.no}R</span><span class="rven">${esc(v.name)}</span></span>
         <span class="rmeta"><span class="rtype">${esc(r.type||"")}</span>${candHtml}<br>
           <span class="rdl num">締切 ${r.deadline||"-"}</span></span>
-        <span class="hjp"><span class="hjc"><span class="hjl">${isCand?"判　断":"的中率"}</span><span class="hjv">${badgeHtml}</span></span>${etaTime?`<span class="hjc"><span class="hjl">確定予定</span><span class="hjv stfixc stfixe num">${esc(etaTime)}</span></span>`:`<span class="hjc"><span class="hjl">判定</span><span class="hjv">${(r.result&&!r.result.status)?`<span class="rj2 ${hit?"jhit":"jmiss"}">${hit?"〇":"✕"}</span>`:'<span class="rwait">—</span>'}</span></span><span class="hjc"><span class="hjl">結果</span><span class="hjv hjw">${(r.result&&r.result.status)?'<span class="voidchip">'+esc(r.result.status)+'</span>':r.result?comboChips(r.result.order,true):((r.live||r.st_ex)?'<span class="livechip">展示反映</span>':'<span class="lane s lph"></span><span class="lane s lph"></span><span class="lane s lph"></span>')}</span></span>`}<span class="hjc"><span class="hjl">払戻金</span><span class="hjv" style="font-weight:700;min-width:58px;justify-content:center;font-variant-numeric:tabular-nums">${r.result&&r.result.pay3t!=null?'¥'+r.result.pay3t.toLocaleString():'<span class="rwait">—</span>'}</span><span class="hjl" style="margin-top:-6px">${r.result&&r.result.ninki!=null?r.result.ninki+'番人気':''}</span></span></span>
+        <span class="hjp"><span class="hjc"><span class="hjl">${isCand?"判　断":"的中率"}</span><span class="hjv">${badgeHtml}</span></span>${etaTime?`<span class="hjc"><span class="hjl">確定予定</span><span class="hjv stfixc stfixe num">${esc(etaTime)}</span></span>`:`<span class="hjc"><span class="hjl">判定</span><span class="hjv">${(r.result&&!r.result.status)?`<span class="rj2 ${hit?"jhit":"jmiss"}">${hit?"〇":"✕"}</span>`:'<span class="rwait">—</span>'}</span></span><span class="hjc"><span class="hjl">結果</span><span class="hjv hjw">${(r.result&&r.result.status)?'<span class="voidchip">'+esc(r.result.status)+'</span>':r.result?comboChips(r.result.order,true):(r.live?'<span class="livechip">展示反映</span>':'<span class="lane s lph"></span><span class="lane s lph"></span><span class="lane s lph"></span>')}</span></span>`}<span class="hjc"><span class="hjl">払戻金</span><span class="hjv" style="font-weight:700;min-width:58px;justify-content:center;font-variant-numeric:tabular-nums">${r.result&&r.result.pay3t!=null?'¥'+r.result.pay3t.toLocaleString():'<span class="rwait">—</span>'}</span><span class="hjl" style="margin-top:-6px">${r.result&&r.result.ninki!=null?r.result.ninki+'番人気':''}</span></span></span>
       </div>
       <div class="racebody">
         ${picks||'<div class="note" style="padding:6px 0;text-align:left">買い目データなし</div>'}${prHtml}${phHtml}
@@ -532,6 +540,8 @@ function _stampEta(deadline){
   return String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
 }
 
+// 今日の日付(日本時間)を YYYYMMDD で返す。端末の時計とタイムゾーンに依らず +9 時間で求める。
+function _jstToday(){return new Date(Date.now()+9*3600*1000).toISOString().slice(0,10).replace(/-/g,"");}
 function _isOpen(r,dateStr){
   if(r.result) return false;
   if(!r.deadline||r.deadline.indexOf(":")<0) return false;
@@ -557,10 +567,10 @@ function raceCard(r,v,showVen){
         <span class="rno num">${r.no}R${showVen&&v?`<span class="rven">${esc(v.name)}</span>`:""}</span>
         <span class="rmeta"><span class="rtype">${esc(r.type||"")}</span><br>
           <span class="rdl num">締切 ${r.deadline||"-"}</span></span>
-        <span class="hjp"><span class="hjc"><span class="hjl">判　断</span><span class="hjv"><span class="conf ${actCls(_act)}">${_act}</span></span></span><span class="hjc"><span class="hjl">判定</span><span class="hjv">${(r.result&&!r.result.status)?`<span class="rj2 ${t5hit(r)?"jhit":"jmiss"}">${t5hit(r)?"〇":"✕"}</span>`:'<span class="rwait">—</span>'}</span></span><span class="hjc"><span class="hjl">結果</span><span class="hjv hjw">${(r.result&&r.result.status)?'<span class="voidchip">'+esc(r.result.status)+'</span>':r.result?comboChips(r.result.order,true):((r.live||r.st_ex)?'<span class="livechip">展示反映</span>':'<span class="lane s lph"></span><span class="lane s lph"></span><span class="lane s lph"></span>')}</span></span><span class="hjc"><span class="hjl">払戻金</span><span class="hjv" style="font-weight:700;min-width:58px;justify-content:center;font-variant-numeric:tabular-nums">${r.result&&r.result.pay3t!=null?'¥'+r.result.pay3t.toLocaleString():'<span class="rwait">—</span>'}</span><span class="hjl" style="margin-top:-6px">${r.result&&r.result.ninki!=null?r.result.ninki+'番人気':''}</span></span></span>
+        <span class="hjp"><span class="hjc"><span class="hjl">判　断</span><span class="hjv"><span class="conf ${actCls(_act)}">${_act}</span></span></span><span class="hjc"><span class="hjl">判定</span><span class="hjv">${(r.result&&!r.result.status)?`<span class="rj2 ${t5hit(r)?"jhit":"jmiss"}">${t5hit(r)?"〇":"✕"}</span>`:'<span class="rwait">—</span>'}</span></span><span class="hjc"><span class="hjl">結果</span><span class="hjv hjw">${(r.result&&r.result.status)?'<span class="voidchip">'+esc(r.result.status)+'</span>':r.result?comboChips(r.result.order,true):(r.live?'<span class="livechip">展示反映</span>':'<span class="lane s lph"></span><span class="lane s lph"></span><span class="lane s lph"></span>')}</span></span><span class="hjc"><span class="hjl">払戻金</span><span class="hjv" style="font-weight:700;min-width:58px;justify-content:center;font-variant-numeric:tabular-nums">${r.result&&r.result.pay3t!=null?'¥'+r.result.pay3t.toLocaleString():'<span class="rwait">—</span>'}</span><span class="hjl" style="margin-top:-6px">${r.result&&r.result.ninki!=null?r.result.ninki+'番人気':''}</span></span></span>
       </div>
       <div class="racebody">
-        ${r.weather?`<div class="sec">水面気象情報${(r.live_at||r.deadline)?" "+esc(r.live_at||r.deadline)+"現在":""}</div><div class="wxinfo">気温${wfmt(r.weather.temp)}℃　${esc(r.weather.sky||"")}　風速${r.weather.wspd??"-"}m${windArrow(r.weather.wdir)}　水温${wfmt(r.weather.wtemp)}℃　波高${r.weather.wave??"-"}cm</div>`:""}
+        ${r.weather?`<div class="sec">水面気象情報${r.live_at?" "+esc(r.live_at)+"現在":""}</div><div class="wxinfo">気温${wfmt(r.weather.temp)}℃　${esc(r.weather.sky||"")}　風速${r.weather.wspd??"-"}m${windArrow(r.weather.wdir)}　水温${wfmt(r.weather.wtemp)}℃　波高${r.weather.wave??"-"}cm</div>`:""}
         ${axisTable(r)}
         <div class="boatrow sechead"><span class="sectitle">勝率予測</span><span class="bh">ST</span><span class="bh">展示</span></div>${boats}
         <div class="sec">3連単 推奨買い目 TOP5</div>${picks}
@@ -586,7 +596,9 @@ async function ensureDateList(){
   // 予測ファイルの最古日は2026-06-12で固定(実績は翌13日から)。以前は1日ずつ存在確認で
   // 遡っていたため、起動のたびに存在しない6/11へ読み込みを1回試み、エラーが1件記録されていた。
   if(dl.length&&dl[0]>"20260612")dl.unshift("20260612");
-  dateList=dl;latestDate=(pred&&pred.date)||(dl.length?dl[dl.length-1]:null);
+  // 実績を読み込めなかった時の一覧(最古日と当日だけ)は覚えない。次に開いた時に取り直す。
+  if(acc)dateList=dl;
+  latestDate=(pred&&pred.date)||(dl.length?dl[dl.length-1]:null);
   return dl;
 }
 async function gotoDate(d){
@@ -693,6 +705,8 @@ function todayStats(){
 }
 function renderAcc(acc){
   const m=$("#main");
+  // 実績のファイルを読み込めなかった時(通信の失敗)。以前は「まだありません」や当日の速報だけの表になっていた。
+  if(!acc){m.innerHTML='<div class="note">的中実績を読み込めませんでした。<br>電波の良い場所で、もう一度開いてください。</div>';return;}
   const td=todayStats();
   // 厳選は2026-08-04に締切15分前の確定方式へ移行した。それ以前は締切後のオッズで事後に判定
   // しており条件が違うため、8/3以前の分は厳選の集計から外す(sen_old_* へ退避するだけで表示しない。
@@ -769,7 +783,10 @@ function renderAcc(acc){
     }).join("");
   };
   const headRow='<tr class="stkrow blast"><th>日付</th><th>プラン</th><th>的中/件数</th><th>的中率</th><th>回収率</th></tr>';
-  const gtot=gstarts.length?'<span class="gmark">モデル更新 '+_fmtMD(gstarts[gstarts.length-1].date)+'</span>':"";
+  // 更新日は月/日。表示している最新の日と年が違う時(翌年以降)は年も書く(「10/8」だけではどの年か分からない)。
+  const _gd=gstarts.length?String(gstarts[gstarts.length-1].date):"";
+  const _gy=String(latestDate||(pred&&pred.date)||(sortedDays.length?sortedDays[0].date:"")||"").slice(0,4);
+  const gtot=_gd?'<span class="gmark">モデル更新 '+((_gy&&_gd.slice(0,4)!==_gy)?_gd.slice(0,4)+"/":"")+_fmtMD(_gd)+'</span>':"";
   const totalRows=days.length?blockRows('<span style="font-weight:700">累計</span>'+gtot,tt,{cls:"stkrow tblk"}):"";
   const curOpen=!!accOpenM[curMKey];
   const curGroup=groups.find(g=>g.key===curMKey);
@@ -930,16 +947,18 @@ function renderModel(rep){
     <div class="kv"><span>回収率(TOP5均等買い)</span><span class="num">${pct(tm.top5_roi||0)}</span></div>
     <div class="sec" style="margin-top:18px">特徴量重要度 TOP10</div>${fi}`
     :'<div class="note">モデル情報がありません。<br>学習完了後に表示されます。</div>';
+  // 厳選の確率のしきい値(%)。世代で違う(世代1 36%・世代2 45%)ので、説明文には今のモデルの世代の値を出す。
+  const top3pMinPct=Math.round((sengenCfgFor((rep&&rep.gen)||1).top3p_min)*100);
   const terms=[
     ["判断(注目/様子見)","全レースに付く参考判断。過去実測に較正した的中率(TOP5)が40%以上なら「注目」、未満なら「様子見」。締切15分前に確定し以後変わらない。バッジ別の実績は的中実績タブに掲載。2026-09-02以降は締切15分前に確定したバッジの実績、それ以前は保存済みの買い目に導入時点の較正表を一括適用した遡及集計(1回だけ計算し、以後再計算しない)。"],
-    ["的中率の%バッジ","AIの自己申告ではなく、過去全レースの実測的中率に補正(較正)した数値。金色は50%以上。下の「表示的中率の検証」で実測との一致を毎朝確認している。"],
+    ["的中率の%バッジ","AIの自己申告ではなく、過去全レースの実測的中率に補正(較正)した数値。金色は50%以上。設定タブの「表示的中率の検証」で実測との一致を毎朝確認している。"],
     ["候補","厳選プランの確率条件を満たし、締切15分前の最終判定(オッズ条件)を待っているレース。数値はまだ確定していない。「確定予定」に判定が行われる時刻を表示する。"],
     ["確定","締切15分前の時点でプラン対象に確定したレース。確定した内容と時刻はデータに記録され、以後の後出し変更はできない。"],
-    ["見送り","候補として表示したが、締切15分前の最終判定で条件を満たさず選ばなかったレース。理由は「3.1倍未満 ○倍」(オッズが下限割れ)、「確率低下 ○%→○%」(展示を反映した再予測でTOP3合計確率が36%を割った)、「オッズ未取得」(判定時にオッズを取得できておらず、3.1倍以上を確かめられなかった)のいずれか。候補に出した以上、選ばなかったレースも理由とともに残す。"],
+    ["見送り","候補として表示したが、締切15分前の最終判定で条件を満たさず選ばなかったレース。理由は「3.1倍未満 ○倍」(オッズが下限割れ)、「確率低下 ○%→○%」(展示を反映した再予測でTOP3合計確率が"+top3pMinPct+"%を割った)、「オッズ未取得」(判定時にオッズを取得できておらず、3.1倍以上を確かめられなかった)のいずれか。候補に出した以上、選ばなかったレースも理由とともに残す。"],
     ["厳選プラン","厳選3点買い(100円×3点)。締切15分前のオッズで3点すべて3.1倍以上のレースだけを選ぶ。5R以降のみ。的中実績は、締切15分前に確定する今の方式になった2026年8月4日以降を集計している。締切を過ぎてから判定したレースは実績に数えず、的中は確定した時点の買い目で数える。2026年10月6日からは、判定の直前に取り直したオッズを使っている(それ以前は締切の約50分前に取得したオッズで判定していた)。取り直せなかった時は、取得済みのオッズで判定する。"+_lossNote(true)],
     ["払戻の目安","厳選が確定してから結果が出るまで表示する幅。判定時(締切15分前)のオッズに、過去の厳選相当レースで実際に起きた締切までの変動を掛けたもの。過去のおよそ半分はこの幅に収まり、4回に1回ほどはこれより下がった。保証ではない。幅は、判定の直前にオッズを取り直す方式(2026年10月6日〜)の実績324点から2026年12月2日に作り直した。締切までにオッズは中央値で約14%下がる。"],
     ["矢印つきの倍率(4.5→2.9倍)","左が判定した時点(締切15分前)のオッズ、右が実際の払戻。判定は左の値で行っている。締切間際に人気が集まるとオッズは下がるため、この2つは一致しないことがある。"],
-    ["判定/結果/払戻金","レース確定後の答え合わせ。予測TOP5内に的中したか・1〜3着の並び・3連単100円あたりの払戻額。"],
+    ["判定/結果/払戻金","レース確定後の答え合わせ。的中したか(当日予測は予測TOP5、厳選一覧は確定した3点)・1〜3着の並び・3連単100円あたりの払戻額。"],
   ].map(t=>`<div class="term"><b>${t[0]}</b><span>${t[1]}</span></div>`).join("");
   let startTab="today";try{if(localStorage.getItem("aritei_start_tab")==="sen")startTab="sen";}catch(_){/*プライベートモード等*/}
   m.innerHTML=`<div class="pad">
@@ -991,18 +1010,22 @@ function _screenInfo(){
 //   6=松終売・全レース/厳選の2ティア+バッジ実績(2026-09-01, v144〜)
 // マイナー=世代開始からのデプロイ数(sw.js通し番号の差。デプロイごとに自動で+1)。
 const GEN_STARTS=[[6,144],[5,108],[4,98],[3,78],[2,62],[1,1]];
+// いま動いているこの画面の通し番号。sw.js の CACHE(kyotei-ai-v<番号>)と必ず同じ数字にする(テストが確かめる)。
+// 以前は表示のたびに配信中の sw.js から番号を読んでいたので、開いたままの古い画面でも新しい版の番号が出て、
+// スクリーンショットでの調査の時に「どの版が動いているか」が分からなかった(2026-12-26 に是正)。
+const APP_BUILD=177;
+const _verLabel=n=>{const g=GEN_STARTS.find(x=>n>=x[1])||[1,1];return `v${g[0]}.${n-g[1]}`;};
 async function _renderAppVer(){
   const hv=document.getElementById("hdrVer"), el=document.getElementById("appVer");
+  const v=_verLabel(APP_BUILD);
+  if(hv)hv.textContent=v;
+  if(el)el.textContent=`${v}(通算${APP_BUILD}版)`;
+  // 配信中の版の方が新しければ、設定タブに知らせる(通信できない時は何も足さない)。
   try{
     const t=await (await fetch("sw.js",{cache:"no-store"})).text();
     const mv=t.match(/kyotei-ai-v(\d+)/);
-    if(!mv){if(el)el.textContent="-";return;}
-    const n=+mv[1];
-    const g=GEN_STARTS.find(x=>n>=x[1])||[1,1];
-    const v=`v${g[0]}.${n-g[1]}`;
-    if(hv)hv.textContent=v;
-    if(el)el.textContent=`${v}(通算${n}版)`;
-  }catch(_){if(el)el.textContent="-";}
+    if(mv&&+mv[1]>APP_BUILD&&el)el.textContent=`${v}(通算${APP_BUILD}版)・新しい版 ${_verLabel(+mv[1])} あり(下のボタンで更新)`;
+  }catch(_){/* 通信できない */}
 }
 async function _appReload(){
   const b=document.getElementById("appReload");if(b){b.disabled=true;b.textContent="更新中…";}
@@ -1085,7 +1108,7 @@ async function _pushSync(force,wantNow){
     return "unsynced";
   }
 }
-const _PUSH_WHAT='<div style="font-size:11px;color:var(--dim);line-height:1.7;margin-bottom:8px">厳選プランが確定した時(締切の約15分前)と、その結果が出た時にお知らせします。厳選は1日に1〜2レースほどで、1レースにつき確定と結果の2回お知らせします。データ更新の異常もお知らせします。</div>';
+const _PUSH_WHAT='<div style="font-size:11px;color:var(--dim);line-height:1.7;margin-bottom:8px">厳選プランが確定した時(締切の約15分前)と、その結果が出た時にお知らせします。厳選は1日に2〜3レースほど(多い日は6レース前後)で、1レースにつき確定と結果の2回お知らせします。データ更新の異常もお知らせします。</div>';
 async function renderPushSection(){
   const el=document.getElementById("pushSec");
   if(!el)return;
@@ -1293,6 +1316,10 @@ async function refreshLatest(){
   try{
     const fresh=await fetchJSON("predictions/latest.json");
     sortVenues(fresh);
+    // 日付が変わった(開いたまま翌朝を迎えた・前日に閉じずに背面へ回して翌日に戻った)時は、画面ごと読み込み直す。
+    // 以前は当日分だけを差し替えていたので、前日分は「昨日開いていた時点」の写しのまま残り(夜のレースの結果が
+    // 出ない)、日付の一覧・較正表・モデル情報も前日のままだった(2026-12-26 に是正)。
+    if(pred&&pred.date&&fresh&&fresh.date&&fresh.date!==pred.date){location.reload();return;}
     const changed=!pred||["generated_at","results_updated_at","odds_updated_at","live_updated_at"].some(k=>pred[k]!==fresh[k]);
     if(changed){
       const wasCurrentDate=!pred||!viewPred||viewPred.date===pred.date;

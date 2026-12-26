@@ -182,7 +182,7 @@ print("2 ok: pending race judged with the fetched odds, pt", R[5]["pt"])
 #     既存のオッズが無い場合は「3.1倍以上」を確かめられないので成立させない(オッズ未取得)。
 R, out, calls = run([race(5, "12:14"), race(6, "12:50")], [], fetched_odds={6: HIGH})
 assert R[5].get("tk") == 0 and R[5].get("rs") == "オッズ未取得", (R[5].get("tk"), R[5].get("rs"))
-assert R[5].get("os") == {c: None for c in COMBOS[:4]}
+assert R[5].get("os") == {c: None for c in COMBOS[:5]}
 R, out, calls = run([race(5, "12:14", HIGH), race(6, "12:50")], [], fetched_odds={6: HIGH})
 assert "tk" not in R[5] or R[5].get("tk") == 1  # 既存の本オッズがあれば取得対象にならず、そのオッズで成立
 print("2b ok")

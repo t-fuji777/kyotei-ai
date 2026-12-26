@@ -278,7 +278,7 @@ def sengen_counts(r: dict) -> bool:
 
 def sengen_picks(r: dict) -> list:
     """厳選の的中を数える買い目(上位3点)。確定した時点の買い目で数える。
-    os(判定時のオッズ)は確定時の買い目の上位4点をその順で持っているので、あればそのキー順を使う。
+    os(判定時のオッズ)は確定時の買い目の上位5点(2026-12-26 までの記録は上位4点)をその順で持っているので、あればそのキー順を使う。
     確定の後に買い目が差し替わったレースを、差し替え後の目で的中にしないため(2026-08-13 大村8R は
     確定の5分後に買い目が替わり、替わった後の目で的中と数えていた。確定後の差し替えは 9/2 頃から
     起きない作りになっている)。os が無い古い記録は、保存されている買い目の上位3点。"""
@@ -339,8 +339,8 @@ def stamp_plans(race, vcode, res=None, now_hhmm=None, late=False):
             return pay / 100.0
         return t3.get(c)
 
-    # しきい値はレースの世代(race["g"]。無ければ1)で引く。引数は増やさない: 手動用の古い経路
-    # (update_live.py / fetch_results_only.py)や過去3日の取りこぼし回収(update_all._carryover)も、
+    # しきい値はレースの世代(race["g"]。無ければ1)で引く。引数は増やさない: 結果だけの周回
+    # (update_all.py --results-only)や過去3日の取りこぼし回収(update_all._carryover)も、
     # 渡されたレースの印だけで自動的に正しい世代の数字で判定される。
     cfg = sengen_cfg_for(race)
     min_odds = cfg.get("min_odds", SENGEN_MIN_ODDS)
@@ -373,7 +373,10 @@ def stamp_plans(race, vcode, res=None, now_hhmm=None, late=False):
     # 既にodds.finalが立っている(=締切後に確定板へ取り直された)場合は判定時点の板
     # ではないので焼かない。この場合は消費側が従来通り odds.t3 にフォールバックする。
     if "os" not in race and not (race.get("odds") or {}).get("final"):
-        race["os"] = {c: t3.get(c) for c in picks[:4]}
+        # 上位5点ぶん残す(2026-12-26 までは上位4点。当日予測の「推奨買い目 TOP5」の5点目だけが判定時の値を
+        # 持たず、決着後は1〜4点目が判定時のオッズ、5点目だけ確定オッズという混ざった表示になっていた)。
+        # 厳選の判定と的中の数え方は先頭の3点だけを使うので変わらない(sengen_picks)。
+        race["os"] = {c: t3.get(c) for c in picks[:5]}
 
     # 松プランは終売(2026-09-01)。新規レースは常にmt=0を焼き込む。
     race["mt"] = 0
