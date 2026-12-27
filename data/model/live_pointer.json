@@ -2,13 +2,13 @@
  "v": 1,
  "format": 2,
  "tag": "model-live",
- "asset": "model-20261227-0142-a9a570cf0150.tar.gz",
- "sha256": "a9a570cf0150dc5895c0fafc1a446bdd2f03d2afa6f505d69eb19f1b2120bfec",
- "size": 2312556,
- "trained_at": "2026-12-27 01:42 JST",
- "period_end": "20261226",
+ "asset": "model-20261228-0202-6ec725a6523f.tar.gz",
+ "sha256": "6ec725a6523f39d6aadd0b7f1fbd5966fab9099f51d5f96a9c6cb4f7376f3697",
+ "size": 2274448,
+ "trained_at": "2026-12-28 02:02 JST",
+ "period_end": "20261227",
  "files": {
-  "meta.json": "9a205f5ed570054ef654d2a58c8cc90bd8f78369983626a82f2598b3e09650bd",
-  "model.txt": "4d1c54a311a09847c0a5df5aabe410e18d6f3668e518717518b94c67e14ebd4d"
+  "meta.json": "6cf428f7ddbfb297ceedc01795172a46c1425b70e7d8f3fb347e2d9186435570",
+  "model.txt": "e46d80b8e1583993352e38fe9bcd3b6a43949b8c760052ef0470ac4fba7ccfff"
  }
 }
