@@ -551,6 +551,20 @@ def test_withdrawn_boat_rows():
     assert C.RE_K_ROW_ABSENT.match(C.zen2han("  K0  4 5144 中\u3000尾\u3000\u3000彩\u3000香 47   67 K .         K .        .  . "))
     ok("withdrawn boats (K0 / K1) are read from the results file")
 
+    # コースに入れなかった出遅れの艇(進入コースの欄が空)も読む。実物の行(2026-12-26 大村9R)
+    m = C.RE_K_ROW.match(C.zen2han("  L0  2 4803 飯\u3000田\u3000\u3000庄\u3000吾 26   58  6.85       L .        .  . "))
+    assert m and m.group(1) == "L0" and m.group(2) == "2" and m.group(7) == "6.85" and m.group(8) is None, m
+    k2 = k.replace("  K1  2 4794 和\u3000田\u3000\u3000拓\u3000也 58   44 K .         K .        .  . ",
+                   "  L0  2 4794 和\u3000田\u3000\u3000拓\u3000也 58   44  6.85       L .        .  . ")
+    with contextlib.redirect_stdout(io.StringIO()):
+        late = [x for x in C.parse_k(k2, "20261212")[0]["rows"] if x["lane"] == 2][0]
+    assert late["abnormal"] == "L0" and late["pos"] is None and late["course"] is None and late["st"] is None \
+        and late["ex_time"] == 6.85, late
+    # コースの有る行は今までどおり
+    m = C.RE_K_ROW.match(C.zen2han("  L0  4 4803 飯\u3000田\u3000\u3000庄\u3000吾 26   58  6.96   4   L .        .  . "))
+    assert m and m.group(8) == "4", m
+    ok("late starters that never took a course are read (empty course column)")
+
     # 成績データを読む入口は欠場の行を除く(学習と当日の予測の履歴には入れない)
     import entries_io as EIO
     import pandas as _pd

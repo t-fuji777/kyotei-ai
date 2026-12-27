@@ -662,7 +662,9 @@ RE_K_ROW = re.compile(
                                                    # 全角空白が入るため\s{1,4}では取りこぼす。非貪欲)
     r"(\d{1,3})\s+(\d{1,3})\s+"                  # モーター ボート
     r"(\d\.\d\d|\.)\s+"                          # 展示タイム
-    r"([1-6])\s+"                                 # 進入コース
+    r"(?:([1-6])\s+)?"                            # 進入コース(コースに入れなかった出遅れの艇は空。その行は
+                                                   # 「L0  2 4803 … 6.85       L .」の形で、以前は読めずに
+                                                   # 「結果なし」の行になっていた。2021年〜2026-12 で 85 行)
     r"(F?\d\.\d{2}|[FL]\s*\.\d{2}|L\d?|K\d?|\d\.\d{2}|\.)\s*"  # ST
     r"(\d\.\d\d\.\d|\.)?"                         # レースタイム
 )
@@ -732,7 +734,7 @@ def parse_k(text: str, ymd: str):
                         "lane": int(rm.group(2)), "toban": int(rm.group(3)),
                         "motor_no": int(rm.group(5)), "boat_no": int(rm.group(6)),
                         "ex_time": None if rm.group(7) == "." else float(rm.group(7)),
-                        "course": int(rm.group(8)),
+                        "course": int(rm.group(8)) if rm.group(8) else None,
                         "st": _st_to_float(rm.group(9)),
                     })
                 else:

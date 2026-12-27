@@ -406,13 +406,16 @@ def test_real(df_all):
     cnt = df.groupby(["date", "venue", "race_no"], sort=False).size()
     say("  races=%d not6=%d" % (len(cnt), int((cnt != 6).sum())))
     del cnt
+    # 6艇そろわないレース(欠場の艇の行は読み込みの時に除かれる。2026-12-27 から)の行は、履歴の値が全部 NaN
+    six = (df.groupby(["date", "venue", "race_no"], sort=False)["lane"].transform("size") == 6).to_numpy()
 
     # ---- 全期間(基準)
     t = time.time()
     F_full = FH.build_hist(df, log=lambda m: None)
     say("  build(全期間) %.1fs" % (time.time() - t))
     assert len(F_full) == N and (F_full.index == df.index).all()
-    nan_rate = F_full[FH.HIST_COLS].isna().mean()
+    assert F_full.loc[~six, FH.HIST_COLS].isna().all().all(), "6艇そろわないレースの行に値が入っている"
+    nan_rate = F_full.loc[six, FH.HIST_COLS].isna().mean()       # 欠損率の目安は6艇そろったレースの行で見る
     say("  欠損率の目安: h_elo %.4f h_pl_top2_365 %.4f h_m_age %.4f h_s_pos %.4f h_pos5 %.4f h_vrt_win365 %.4f" % tuple(
         nan_rate[c] for c in ("h_elo", "h_pl_top2_365", "h_m_age", "h_s_pos", "h_pos5", "h_vrt_win365")))
     assert nan_rate["h_elo"] == 0 and 0.005 < nan_rate["h_pl_top2_365"] < 0.012 and 0.08 < nan_rate["h_m_age"] < 0.11 \
@@ -515,7 +518,12 @@ def test_real(df_all):
     # (d) 展示を入れて4列を作る = 全期間の4列。式と型は build_hist と同じなので、同じ表から作った値とはビット一致
     # (合成データの検算)。ここは「全期間の表」との比較なので、中間値の最後のビットの差(上の注記)が float32 の
     # 1ビットに出ることが原理上あり得る。1 ulp(相対 1.2e-7)以内を合格にし、完全一致の数も出す
-    ex = today["ex_time"].to_numpy()[al]
+    # 6艇そろわないレース(欠場の艇の行は読み込みの時に除かれる)は、全期間の値が NaN で比べる相手が無いので外す
+    s6 = (am_rows.groupby(["venue", "race_no"])["lane"].transform("size") == 6).to_numpy()
+    assert s6.sum() % 6 == 0 and s6.sum() > 0
+    ex = today["ex_time"].to_numpy()[al][s6]
+    out = out[s6]
+    ref3 = ref3[s6]
     upd = FH.live_hist_update(ex, out)
     a, b = upd.to_numpy(np.float64), ref3[FH.HIST_LIVE_COLS].to_numpy(np.float64)
     n_exact = int(same_or_nan(a, b).sum())

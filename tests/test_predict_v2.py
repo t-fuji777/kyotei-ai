@@ -592,7 +592,14 @@ def _main():
     t = time.time()
     full = load_entries()
     hist = full[full["date"] < DAY]
-    day_df = full[full["date"] == DAY]
+    # 「当日」の行は番組表の形(欠場の艇も含む6艇)で作る。load_entries は欠場(K0/K1)の行を除くので
+    # (2026-12-27 から成績の欠場の行を読んでいる)、当日の分だけはファイルからそのまま読む。
+    # 履歴(hist)は本番と同じく load_entries の行。
+    import pandas as _pd
+    from entries_io import entries_files as _files, SORT_KEYS as _keys
+    _raw = _pd.read_csv([f for f in _files() if ("entries_%s." % DAY[:4]) in f][0], dtype={"date": str})
+    day_df = _raw[_raw["date"] == DAY].sort_values(_keys, kind="stable")
+    del _raw
     assert len(day_df) and len(day_df) % 6 == 0, "当日 %s の行が無い" % DAY
     races = T.entries_to_races(day_df)
     fan = load_fan(ROOT / "data" / "fan")
