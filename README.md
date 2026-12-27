@@ -9,7 +9,7 @@
 - 学習(世代1 = 切り戻し用。`MODEL_GEN = 1` に戻すと翌朝から世代1): LightGBM 3段二値モデル(1着/2着内/3着内、45特徴量) + 3段Plackett-Luce型で3連単120通りを確率化
 - 厳選プラン: 上位3点買い。5R以降・安定水面の会場・TOP3合計確率がしきい値以上(世代2は45%)・3点すべて3.1倍以上。締切15分前に、直前に取り直したオッズで判定して確定の印(`tk`)を打つ。確定後は変えない(`scripts/common.py` の `stamp_plans`)。松プランは 2026-09-01 に終売
 - 配信: GitHub Actions 自動実行 + GitHub Pages PWA (`docs/`)。厳選の確定と結果は Web Push で通知(`scripts/notify.py`、受け口は `push-worker/` の Cloudflare Worker)
-- 的中実績: 前日結果と予測を突合して自動記録(`docs/accuracy.json`。全レース/注目・様子見/厳選)
+- 的中実績: 前日結果と予測を突合して自動記録(`docs/accuracy.json`。全レース/注目・様子見/厳選)。購入額は、フライング・出遅れ・欠場の艇を含む買い目(返還)を引いた額で数える(厳選は 2026-12-27 から。返還の額は日の行の `sen_refund`)
 
 ## ワークフロー
 
@@ -75,7 +75,7 @@
 
 - `scripts/common.py` 取得・LZH解凍・B/Kパーサ、厳選の条件と確定の印(`stamp_plans`)、払戻の目安
 - `scripts/parse_fan.py` / `scripts/fetch_fan.py` ファン手帳(期別成績)の解析・取得
-- `scripts/build_dataset.py` / `scripts/entries_io.py` 日次データセット構築・読み込み
+- `scripts/build_dataset.py` / `scripts/entries_io.py` 日次データセット構築・読み込み(読み込みの時に欠場 K0/K1 の行を除く。欠場の艇のいるレースは5行以下になり、学習の行列には入らない)
 - `scripts/features.py` 特徴量(選手成績365/180/90日窓、会場×枠など45項目。世代2はこれに `features_hist.py` の履歴108項目を足す)
 - `scripts/features_hist.py` 世代2の履歴特徴量(実力値・モーター・節間・展示の癖など108項目)
 - `scripts/model_v2.py` 世代2のモデル(条件づけ分解ロジット。1レース156行 → 120通り)
